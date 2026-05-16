@@ -1,0 +1,12 @@
+package com.example.backend.service;
+
+import com.example.backend.dto.request.TripRequest;
+import com.example.backend.dto.response.TripResponse;
+import com.example.backend.model.RideRequest;
+
+public interface TripService {
+    TripResponse bookRide(String customerId, TripRequest request);
+    TripResponse acceptRide(String driverUserId, String requestId);
+    TripResponse rejectRide(String driverUserId, String requestId);
+    void handleExpiredOrRejected(RideRequest failedRequest);
+}

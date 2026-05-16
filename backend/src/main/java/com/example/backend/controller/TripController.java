@@ -1,0 +1,60 @@
+package com.example.backend.controller;
+
+import com.example.backend.dto.request.ApiResource;
+import com.example.backend.dto.request.TripRequest;
+import com.example.backend.dto.response.TripResponse;
+import com.example.backend.security.JwtUtils;
+import com.example.backend.service.TripService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("api/trips")
+@RequiredArgsConstructor
+public class TripController {
+
+    private final TripService tripService;
+    private final JwtUtils jwtUtils;
+
+    /**
+     * POST /api/trips/book
+     * Customer đặt chuyến
+     */
+    @PostMapping("/book")
+    public ApiResource<TripResponse> bookRide(
+            @RequestHeader("Authorization") String bearer,
+            @RequestBody TripRequest request) {
+
+        String customerId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        TripResponse response = tripService.bookRide(customerId, request);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+
+    /**
+     * POST /api/trips/requests/{requestId}/accept
+     * Tài xế chấp nhận chuyến
+     */
+    @PostMapping("/requests/{requestId}/accept")
+    public ApiResource<TripResponse> accept(
+            @RequestHeader("Authorization") String bearer,
+            @PathVariable String requestId) {
+
+        String driverUserId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        TripResponse response = tripService.acceptRide(driverUserId, requestId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+
+    /**
+     * POST /api/trips/requests/{requestId}/reject
+     * Tài xế từ chối chuyến
+     */
+    @PostMapping("/requests/{requestId}/reject")
+    public ApiResource<TripResponse> reject(
+            @RequestHeader("Authorization") String bearer,
+            @PathVariable String requestId) {
+
+        String driverUserId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        TripResponse response = tripService.rejectRide(driverUserId, requestId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+}

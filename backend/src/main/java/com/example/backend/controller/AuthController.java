@@ -1,0 +1,47 @@
+package com.example.backend.controller;
+
+import com.example.backend.dto.request.ApiResource;
+import com.example.backend.dto.request.AuthRequest;
+import com.example.backend.dto.request.RefreshTokenRequest;
+import com.example.backend.dto.request.UserRequest;
+import com.example.backend.dto.response.AuthResponse;
+import com.example.backend.dto.response.RefreshTokenResponse;
+import com.example.backend.dto.response.UserResponse;
+import com.example.backend.service.AuthenticationService;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("api/auth")
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
+public class AuthController {
+    AuthenticationService authenticationService;
+
+
+    @PostMapping("/login")
+    public ApiResource<AuthResponse> login(@RequestBody AuthRequest authRequest){
+        AuthResponse authResponse = authenticationService.login(authRequest);
+        return ApiResource.ok(authResponse,"SUCCESS");
+    }
+
+    @PostMapping("/logout")
+    public ApiResource<Void> logout(@RequestHeader("Authorization") String bearerToken){
+        authenticationService.logout(bearerToken);
+        return  ApiResource.ok(null,"SUCCESS");
+    }
+
+    @PostMapping("/register")
+    public ApiResource<UserResponse> register(@RequestBody UserRequest userRequest){
+        UserResponse userResponse = authenticationService.register(userRequest);
+        return ApiResource.ok(userResponse,"SUCCESS");
+    }
+
+    @PostMapping("/refresh")
+    public ApiResource<RefreshTokenResponse> refreshToken(@RequestBody RefreshTokenRequest request){
+        RefreshTokenResponse refresh = authenticationService.refreshToken(request);
+        return ApiResource.ok(refresh, "SUCCESS");
+    }
+}

@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: Ride_Booking
+  data:
+    mongodb:
+      uri: mongodb+srv://root:12345@cluster0.qvd5uyp.mongodb.net/ride_booking?retryWrites=true&w=majority&appName=Cluster0
+      auto-index-creation: true
+    redis:
+      port: 12158
+      host: redis-12158.c241.us-east-1-4.ec2.cloud.redislabs.com
+      password: "SZYXE7P6jMSRa332kVFA4XfdBN4w43Ts"
+    websocket:
+      allowed-origins: "*"
+  servlet:
+    multipart:
+      max-file-size: 10MB
+
+jwt:
+  signerKey: "uHw5HSm+5/sMK4F+2F9FX3cSp/BNRA3npjYlENMX9eZKp7Q2uhDazgL3mgF/0q/S"
+  expirationAccessToken: 5
+  expirationRefreshToken: 24
+logging:
+  level:
+    com.example.backend.util: DEBUG
+
+
+
+
+#
+#spring:
+#  application:
+#    name: Chat
+#  data:
+#    mongodb:
+#      uri: ${SPRING_DATA_MONGODB_URI}
+#      auto-index-creation: true
+#    redis:
+#      host: ${SPRING_REDIS_HOST}
+#      port: ${SPRING_REDIS_PORT}
+#      password: ${SPRING_REDIS_PASSWORD}
+#      username: ${SPRING_REDIS_USERNAME}
+#  mail:
+#    host: ${SPRING_MAIL_HOST}
+#    port: ${SPRING_MAIL_PORT}
+#    username: ${SPRING_MAIL_USERNAME}
+#    password: ${SPRING_MAIL_PASSWORD}
+#    properties:
+#      mail:
+#        smtp:
+#          auth: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH}
+#          starttls:
+#            enable: ${SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE}
+#  servlet:
+#    multipart:
+#      max-file-size: ${SPRING_MULTIPART_MAX_FILE_SIZE}
+#      max-request-size: ${SPRING_MULTIPART_MAX_REQUEST_SIZE}
+#
+#server:
+#  port: ${SERVER_PORT}
+#
+#jwt:
+#  secret: ${JWT_SECRET}
+#  expiration: ${JWT_EXPIRATION}
+#  expirationRefreshToken: ${JWT_REFRESHMENTS}
+#
+#aws:
+#  s3:
+#    access-key-id: ${AWS_S3_ACCESS_KEY_ID}
+#    secret-access-key: ${AWS_S3_SECRET_ACCESS_KEY}
