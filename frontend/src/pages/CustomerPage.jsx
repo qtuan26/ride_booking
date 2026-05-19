@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, Polyline, useMapEvents } from '
 import L from 'leaflet';
 import { tripApi, geocodeApi, routeApi } from '../services/api';
 import { connectWS, disconnectWS } from '../services/ws';
+import ChatPanel from './ChatPanel'; // ── CHAT ADDED ──
 
 // ── Icons ──
 const pickupIcon = new L.Icon({
@@ -54,12 +55,10 @@ function AddressSearch({ placeholder, value, onSelect, icon, disabled }) {
   const timer = useRef(null);
   const wrapperRef = useRef(null);
 
-  // Đồng bộ value từ ngoài vào (khi dùng GPS)
   useEffect(() => {
     if (value && value !== query) setQuery(value);
   }, [value]);
 
-  // Đóng dropdown khi click ngoài
   useEffect(() => {
     const handler = (e) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
@@ -144,16 +143,55 @@ export default function CustomerPage({ user, onLogout }) {
   const [status, setStatus]           = useState('IDLE');
   const [tripId, setTripId]           = useState(null);
   const [driverInfo, setDriverInfo]   = useState(null);
-  const [etaInfo, setEtaInfo]         = useState(null);   // { etaMinutes, driverDistanceKm, driverLat, driverLng }
+  const [etaInfo, setEtaInfo]         = useState(null);
   const [loading, setLoading]         = useState(false);
   const [gettingLocation, setGettingLocation] = useState(false);
 
-  const isBooked = ['SEARCHING', 'MATCHED'].includes(status);
+  // ── CHAT ADDED ──
+  const [chatOpen, setChatOpen]       = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
-  // ── OSRM route ──
+  const isBooked = ['SEARCHING', 'MATCHED'].includes(status);
+  
+
+// Thêm vào CustomerPage, sau các useState declarations:
+useEffect(() => {
+  tripApi.getActive()
+    .then(res => {
+      const data = res.data.data ?? res.data.result ?? res.data;
+      if (!data || data.status === 'IDLE') return;
+
+      setTripId(data.tripId);
+      setStatus(data.status);
+
+      if (data.pickup) {
+        setPickup({ address: data.pickup, lat: null, lng: null });
+      }
+      if (data.destination) {
+        setDestination({ address: data.destination, lat: null, lng: null });
+      }
+
+      if (data.status === 'MATCHED' && data.driver) {
+        setDriverInfo({
+          driverId: data.driver.driverId,
+          rating:   data.driver.rating,
+        });
+        setEtaInfo({
+          etaMinutes:      data.etaMinutes,
+          driverDistanceKm: data.driverDistanceKm,
+          driverLat:        data.driver.lat,
+          driverLng:        data.driver.lng,
+        });
+      }
+    })
+    .catch(() => {
+      // Không có chuyến active, giữ IDLE
+    });
+}, []); // chỉ chạy 1 lần khi mount
+
   useEffect(() => {
     if (pickup && destination) {
-      routeApi.getRoute(pickup, destination).then((r) => {
+      routeApi.getRoute(pickup, destination, vehicleType).then((r) => {
         if (r) {
           setRoute(r.coordinates);
           setRouteInfo({ distanceKm: r.distanceKm, durationMinutes: r.durationMinutes });
@@ -163,9 +201,8 @@ export default function CustomerPage({ user, onLogout }) {
       setRoute(null);
       setRouteInfo(null);
     }
-  }, [pickup, destination]);
+  }, [pickup, destination, vehicleType]);
 
-  // ── WebSocket ──
   useEffect(() => {
     connectWS(user.id, user.role, (msg) => {
       console.log('📨 WS customer:', msg);
@@ -189,7 +226,6 @@ export default function CustomerPage({ user, onLogout }) {
     return () => disconnectWS();
   }, [user.id]);
 
-  // ── Dùng vị trí hiện tại ──
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) { alert('Trình duyệt không hỗ trợ GPS'); return; }
     setGettingLocation(true);
@@ -216,23 +252,41 @@ export default function CustomerPage({ user, onLogout }) {
     );
   };
 
-  // ── Tính giá ──
   const calcPrice = () => {
     if (!routeInfo) return 0;
-    const ratePerKm = vehicleType === 'BIKE' ? 10000 : 15000;
-    return Math.round(parseFloat(routeInfo.distanceKm) * ratePerKm / 1000) * 1000;
+
+    const distance = Number(routeInfo.distanceKm);
+
+    // base fare
+    const baseFare =
+      vehicleType === 'BIKE'
+        ? 12000
+        : 25000;
+
+    // giá mỗi km
+    const pricePerKm =
+      vehicleType === 'BIKE'
+        ? 4500
+        : 9000;
+
+    // giá mỗi phút
+    const pricePerMinute =
+      vehicleType === 'BIKE'
+        ? 500
+        : 1200;
+
+    const total =
+      baseFare +
+      (distance * pricePerKm) +
+      (routeInfo.durationMinutes * pricePerMinute);
+
+    // làm tròn 1000đ
+    return Math.round(total / 1000) * 1000;
   };
 
-  // ── Đặt chuyến ──
   const handleBook = async () => {
     if (!pickup || !destination || loading) return;
-
-    // Guard frontend: không cho đặt khi đang có chuyến
-    if (isBooked) {
-      alert('Bạn đang có chuyến chưa hoàn thành!');
-      return;
-    }
-
+    if (isBooked) { alert('Bạn đang có chuyến chưa hoàn thành!'); return; }
     setLoading(true);
     try {
       const price = calcPrice();
@@ -249,8 +303,6 @@ export default function CustomerPage({ user, onLogout }) {
         durationMinutes: parseInt(routeInfo?.durationMinutes || 0),
         price,
       });
-
-      // Hỗ trợ cả res.data.result và res.data.data
       const payload = res.data.data;
       setTripId(payload.tripId);
       setStatus('SEARCHING');
@@ -261,8 +313,32 @@ export default function CustomerPage({ user, onLogout }) {
       setLoading(false);
     }
   };
+  const resetState = () => {
+  setStatus('IDLE');
+  setPickup(null);
+  setDestination(null);
+  setRoute(null);
+  setRouteInfo(null);
+  setDriverInfo(null);
+  setEtaInfo(null);
+  setTripId(null);
+  setMapMode('pickup');
+  setChatOpen(false);
+  setUnreadCount(0);
+};
+  const handleCancel = async () => {
+    if (tripId) {
+      try {
+        await tripApi.cancel(tripId);
+      } catch (err) {
+        // Nếu backend báo lỗi (vd chuyến đã complete) vẫn reset FE
+        console.warn('Cancel trip error:', err.response?.data?.message);
+      }
+    }
+    resetState();
+  };
 
-  // ── Reset ──
+
   const resetBooking = () => {
     setStatus('IDLE');
     setPickup(null);
@@ -273,6 +349,9 @@ export default function CustomerPage({ user, onLogout }) {
     setEtaInfo(null);
     setTripId(null);
     setMapMode('pickup');
+    // ── CHAT ADDED ──
+    setChatOpen(false);
+    setUnreadCount(0);
   };
 
   const statusCfg = STATUS_CONFIG[status] || STATUS_CONFIG.IDLE;
@@ -305,7 +384,6 @@ export default function CustomerPage({ user, onLogout }) {
         <div className="w-96 bg-white shadow-md z-10 flex flex-col overflow-y-auto p-5 gap-4">
           <h2 className="font-bold text-gray-700 text-base">Đặt chuyến</h2>
 
-          {/* Mode selector — ẩn khi đang book */}
           {!isBooked && (
             <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
               {[['pickup', '🟢', 'Điểm đón'], ['destination', '🔴', 'Điểm đến']].map(([m, ic, label]) => (
@@ -318,7 +396,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Nút GPS */}
           {!isBooked && (
             <button
               onClick={handleUseCurrentLocation}
@@ -331,7 +408,6 @@ export default function CustomerPage({ user, onLogout }) {
             </button>
           )}
 
-          {/* Address inputs */}
           <AddressSearch
             placeholder="Tìm điểm đón..."
             value={pickup?.address}
@@ -347,7 +423,6 @@ export default function CustomerPage({ user, onLogout }) {
             onSelect={(loc) => setDestination(loc)}
           />
 
-          {/* Selected address chips */}
           {pickup && (
             <div className="bg-green-50 rounded-xl p-3 text-xs text-green-700 flex gap-2">
               <span className="flex-shrink-0 font-semibold">🟢 Đón:</span>
@@ -361,7 +436,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Route info */}
           {routeInfo && (
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-blue-50 rounded-xl p-3 text-center">
@@ -375,7 +449,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Vehicle type — ẩn khi đang book */}
           {!isBooked && (
             <div>
               <p className="text-xs font-semibold text-gray-500 mb-2">Loại xe</p>
@@ -391,7 +464,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Payment method — ẩn khi đang book */}
           {!isBooked && (
             <div>
               <p className="text-xs font-semibold text-gray-500 mb-2">Thanh toán</p>
@@ -407,7 +479,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Price */}
           {price > 0 && (
             <div className="bg-orange-50 rounded-xl p-4 flex justify-between items-center">
               <span className="text-sm text-gray-600">Giá ước tính</span>
@@ -417,13 +488,11 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Status badge */}
           <div className={`rounded-xl p-3 text-sm flex items-center gap-2 ${statusCfg.color}`}>
             <span className="text-lg flex-shrink-0">{statusCfg.icon}</span>
             <span>{statusCfg.text}</span>
           </div>
 
-          {/* ETA khi MATCHED */}
           {status === 'MATCHED' && etaInfo?.etaMinutes != null && (
             <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 space-y-2">
               <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">🚗 Tài xế đang đến</p>
@@ -441,7 +510,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Driver info khi MATCHED */}
           {status === 'MATCHED' && driverInfo && (
             <div className="bg-green-50 border border-green-200 rounded-xl p-4">
               <p className="font-semibold text-green-700 mb-2">🧑‍💼 Thông tin tài xế</p>
@@ -452,14 +520,27 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Trip ID */}
+          {/* ── CHAT ADDED: nút chat hiện khi đã MATCHED ── */}
+          {status === 'MATCHED' && tripId && (
+            <button
+              onClick={() => { setChatOpen(true); setUnreadCount(0); }}
+              className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2">
+              <span className="text-base">💬</span>
+              Chat với tài xế
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {tripId && status !== 'IDLE' && (
             <div className="text-xs text-gray-400 text-center">
               Mã chuyến: <span className="font-mono">{tripId.slice(-12)}</span>
             </div>
           )}
 
-          {/* ── Buttons ── */}
           <div className="flex gap-3 mt-auto pt-2">
             {(status === 'IDLE' || status === 'CANCELLED' || status === 'COMPLETED') && (
               <button
@@ -470,24 +551,37 @@ export default function CustomerPage({ user, onLogout }) {
                 {loading ? '⏳ Đang đặt...' : '🛵 Đặt chuyến'}
               </button>
             )}
-            {(status === 'CANCELLED' || status === 'COMPLETED') && (
-              <button onClick={resetBooking}
-                className="px-4 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition">
-                Mới
-              </button>
-            )}
-            {status === 'SEARCHING' && (
-              <button onClick={resetBooking}
-                className="flex-1 py-3.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-xl transition">
-                ✕ Huỷ tìm kiếm
-              </button>
-            )}
-            {status === 'MATCHED' && (
-              <button onClick={resetBooking}
-                className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold rounded-xl transition text-sm">
-                Đặt chuyến mới
-              </button>
-            )}
+            {/* Nút hủy khi đang SEARCHING */}
+{status === 'SEARCHING' && (
+  <button onClick={handleCancel}
+    className="flex-1 py-3.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-xl transition">
+    ✕ Huỷ tìm kiếm
+  </button>
+)}
+
+{/* Nút hủy khi đã MATCHED */}
+{status === 'MATCHED' && (
+  <button onClick={handleCancel}
+    className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold rounded-xl transition text-sm">
+    Đặt chuyến mới
+  </button>
+)}
+
+{/* Nút đặt mới sau CANCELLED hoặc COMPLETED
+{(status === 'CANCELLED' || status === 'COMPLETED') && (
+  <>
+    <button
+      onClick={handleBook}
+      disabled={!pickup || !destination || loading}
+      className="flex-1 py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl transition disabled:opacity-40">
+      {loading ? '⏳ Đang đặt...' : '🛵 Đặt chuyến'}
+    </button>
+    <button onClick={resetState}
+      className="px-4 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition">
+      Mới
+    </button>
+  </>
+)} */}
           </div>
         </div>
 
@@ -508,7 +602,6 @@ export default function CustomerPage({ user, onLogout }) {
               onPickup={(loc) => { setPickup(loc); setMapMode('destination'); }}
               onDestination={setDestination}
             />
-
             {pickup && (
               <Marker position={[pickup.lat, pickup.lng]} icon={pickupIcon}>
                 <Popup><b>🟢 Điểm đón</b><br /><span className="text-xs">{pickup.address}</span></Popup>
@@ -519,7 +612,6 @@ export default function CustomerPage({ user, onLogout }) {
                 <Popup><b>🔴 Điểm đến</b><br /><span className="text-xs">{destination.address}</span></Popup>
               </Marker>
             )}
-            {/* Vị trí tài xế khi MATCHED */}
             {status === 'MATCHED' && etaInfo?.driverLat && (
               <Marker position={[etaInfo.driverLat, etaInfo.driverLng]} icon={driverIcon}>
                 <Popup>
@@ -531,7 +623,6 @@ export default function CustomerPage({ user, onLogout }) {
             {route && <Polyline positions={route} color="#f97316" weight={4} opacity={0.8} />}
           </MapContainer>
 
-          {/* Map hint */}
           {!isBooked && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur
               px-4 py-2 rounded-full text-sm text-gray-600 shadow-md pointer-events-none z-10">
@@ -539,7 +630,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Searching overlay */}
           {status === 'SEARCHING' && (
             <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-20">
               <div className="bg-white rounded-2xl p-6 text-center shadow-2xl">
@@ -550,7 +640,6 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Completed overlay */}
           {status === 'COMPLETED' && (
             <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-20">
               <div className="bg-white rounded-2xl p-8 text-center shadow-2xl">
@@ -566,6 +655,15 @@ export default function CustomerPage({ user, onLogout }) {
           )}
         </div>
       </div>
+
+      {/* ── CHAT ADDED: ChatPanel ── */}
+      <ChatPanel
+        tripId={tripId}
+        currentUserId={user.id}
+        isOpen={chatOpen}
+        onClose={() => setChatOpen(false)}
+        onUnread={() => setUnreadCount(n => n + 1)}
+      />
     </div>
   );
 }

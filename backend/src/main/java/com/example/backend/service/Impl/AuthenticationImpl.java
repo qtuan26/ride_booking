@@ -128,4 +128,16 @@ public class AuthenticationImpl implements AuthenticationService {
                 .username(user.getEmail())
                 .build();
     }
+
+    @Override
+    public UserResponse getMe(String userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ErrorException(ErrorCode.NOT_FOUND, "User không tồn tại"));
+        return UserResponse.builder()
+                .id(user.getId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .role(user.getRole())
+                .build();
+    }
 }

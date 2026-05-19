@@ -4,6 +4,7 @@ package com.example.backend.controller;
 import com.example.backend.dto.request.ApiResource;
 import com.example.backend.dto.request.DriverStatusRequest;
 import com.example.backend.dto.request.LocationUpdateRequest;
+import com.example.backend.dto.response.DriverStatusResponse;
 import com.example.backend.model.Driver;
 import com.example.backend.security.JwtUtils;
 import com.example.backend.service.DriverService;
@@ -44,5 +45,12 @@ public class DriverController {
         String driverId = jwtUtils.getUserIdFromToken(bearer.substring(7));
         driverService.updateLocation(driverId, request);
         return ApiResource.ok(null, "SUCCESS");
+    }
+    @GetMapping("/me")
+    public ApiResource<DriverStatusResponse> getDriverMe(
+            @RequestHeader("Authorization") String bearer) {
+        String driverId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        DriverStatusResponse response = driverService.getDriverStatus(driverId);
+        return ApiResource.ok(response, "SUCCESS");
     }
 }

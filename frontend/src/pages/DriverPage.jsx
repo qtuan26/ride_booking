@@ -27,7 +27,7 @@ const driverIcon = new L.Icon({
 
 // ── Modal nhận chuyến ──
 function RideRequestModal({ request, onAccept, onReject }) {
-  const [countdown, setCountdown] = useState(120);
+  const [countdown, setCountdown] = useState(30);
   const timer = useRef(null);
 
   useEffect(() => {
@@ -42,7 +42,7 @@ function RideRequestModal({ request, onAccept, onReject }) {
 
   const mins = Math.floor(countdown / 60);
   const secs = countdown % 60;
-  const progress = (countdown / 120) * 100;
+  const progress = (countdown / 30) * 100;
   const urgent = countdown <= 30;
 
   return (
@@ -68,6 +68,7 @@ function RideRequestModal({ request, onAccept, onReject }) {
             </div>
             <div className={`text-3xl font-black tabular-nums ${urgent ? 'text-red-500' : 'text-amber-600'}`}>
               {mins}:{secs.toString().padStart(2, '0')}
+              {/* {mins}:{secs.toString().padStart(0, '30')} */}
             </div>
           </div>
 
@@ -116,7 +117,7 @@ function RideRequestModal({ request, onAccept, onReject }) {
             <button onClick={onAccept}
               className="flex-1 py-3.5 text-white font-bold rounded-2xl transition text-sm active:scale-95"
               style={{ background: 'linear-gradient(135deg,#f59e0b,#ea580c)', boxShadow: '0 4px 20px rgba(245,158,11,.35)' }}>
-              ✓ Nhận chuyến
+               Nhận chuyến
             </button>
           </div>
         </div>
@@ -127,8 +128,9 @@ function RideRequestModal({ request, onAccept, onReject }) {
 
 // ── Main DriverPage ──
 export default function DriverPage({ user, onLogout }) {
-  const [isOnline, setIsOnline] = useState(false);
+  const [isOnline, setIsOnline] = useState(null);
   const [location, setLocation] = useState({ lat: 10.7769, lng: 106.7009 });
+
   const [locationReady, setLocationReady] = useState(false);
   const [incomingRequest, setIncomingRequest] = useState(null);
   const [tripStatus, setTripStatus] = useState('IDLE');
@@ -139,9 +141,52 @@ export default function DriverPage({ user, onLogout }) {
   const [tripsToday, setTripsToday] = useState(0);
   const [wsConnected, setWsConnected] = useState(false);
 
+  // ── CHAT ADDED ──
+  const [chatOpen, setChatOpen]       = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [chatTripId, setChatTripId]   = useState(null);
+
   const isOnlineRef = useRef(false);
   const incomingRef = useRef(null);
   const locationIntervalRef = useRef(null);
+  useEffect(() => {
+  // 1. Restore trạng thái online/offline của driver
+  driverApi.getMe()
+    .then(res => {
+      const d = res.data.data ?? res.data.result ?? res.data;
+      if (d.isOnline !== undefined) {
+        setIsOnline(d.isOnline);
+        isOnlineRef.current = d.isOnline;
+      }
+      if (d.currentLat && d.currentLng) {
+        setLocation({ lat: d.currentLat, lng: d.currentLng });
+      }
+    })
+    .catch(() => {});
+
+  // 2. Restore chuyến đang chạy
+  tripApi.getActive()
+    .then(res => {
+      const data = res.data.data ?? res.data.result ?? res.data;
+      if (!data || data.status === 'IDLE') return;
+
+      if (data.status === 'MATCHED') {
+        setTripStatus('MATCHED');
+        // Tái tạo currentTrip đủ để hiển thị UI và gọi complete
+        setCurrentTrip({
+          tripId:         data.tripId,
+          pickup:         data.pickup,
+          destination:    data.destination,
+          price:          data.price,
+          distanceKm:     data.distanceKm,
+          // pickupLat/Lng sẽ null, map sẽ không hiện marker pickup/dest
+          // nhưng UI panel vẫn đầy đủ
+        });
+        setChatTripId(data.tripId);
+      }
+    })
+    .catch(() => {});
+}, []); // chỉ chạy 1 lần khi mount
 
   useEffect(() => {
     if (navigator.geolocation) {
@@ -154,20 +199,27 @@ export default function DriverPage({ user, onLogout }) {
 
   useEffect(() => {
     connectWS(user.id, 'DRIVER', (msg) => {
-      // Dùng trực tiếp isOnlineRef và incomingRef để tránh lỗi Stale Closure của React
       if (msg.type === 'NEW_RIDE_REQUEST') {
         if (isOnlineRef.current && !incomingRef.current && tripStatus === 'IDLE') {
           console.info("Nhận được cuốc xe mới từ WS:", msg);
           incomingRef.current = msg;
           setIncomingRequest(msg);
         } else {
-          // Nếu tài xế đang bận hoặc offline, tự động báo từ chối về backend để giải phóng cuốc
           tripApi.reject(msg.requestId).catch(() => {});
         }
       }
+      if (msg.type === 'TRIP_CANCELLED') {
+      setTripStatus('IDLE');
+      setCurrentTrip(null);
+      setChatOpen(false);
+      setChatTripId(null);
+      setUnreadCount(0);
+      // Giải phóng driver ở FE (backend đã set isBusy=false rồi)
+      alert('⚠️ Khách đã hủy chuyến!');
+    }
     }, setWsConnected);
     return () => disconnectWS();
-  }, [user.id, tripStatus]); // Thêm tripStatus vào dependency để re-bind callback khi trạng thái chuyến đổi
+  }, [user.id, tripStatus]);
 
   useEffect(() => {
     if (isOnline && locationReady) {
@@ -186,12 +238,17 @@ export default function DriverPage({ user, onLogout }) {
 
   const handleToggleOnline = async () => {
     if (statusLoading) return;
+
     const next = !isOnline;
+
     setStatusLoading(true);
+
     try {
       await driverApi.updateStatus(next, location.lat, location.lng);
+
       isOnlineRef.current = next;
       setIsOnline(next);
+
     } catch (err) {
       alert(err.response?.data?.message || 'Không thể cập nhật trạng thái');
     } finally {
@@ -204,21 +261,16 @@ export default function DriverPage({ user, onLogout }) {
     setActionLoading(true);
     try {
       await tripApi.accept(incomingRequest.requestId);
-      
-      // Đồng bộ dữ liệu chuyến đi hiện tại
       setCurrentTrip(incomingRequest);
       setTripStatus('MATCHED');
-      
-      // Cập nhật doanh thu ngắn hạn trên UI
       setEarnings((e) => e + parseInt(incomingRequest.price || 0));
       setTripsToday((t) => t + 1);
-      
-      // Xóa bộ nhớ đệm của request đang chờ
+      // ── CHAT ADDED: lưu tripId để mở chat ──
+      setChatTripId(incomingRequest.tripId);
       incomingRef.current = null;
       setIncomingRequest(null);
     } catch (err) {
       alert(err.response?.data?.message || 'Cuốc xe đã được gán cho người khác hoặc hết hạn!');
-      // Nếu lỗi (vận may không mỉm cười), dọn dẹp modal để chờ chuyến tiếp theo từ Scheduler
       incomingRef.current = null;
       setIncomingRequest(null);
     } finally {
@@ -227,14 +279,9 @@ export default function DriverPage({ user, onLogout }) {
   };
 
   const handleReject = async (reason) => {
-    // Lấy request hiện tại từ Ref để đảm bảo không bị null hoặc lấy trúng dữ liệu cũ
     const currentReq = incomingRef.current || incomingRequest;
-    
-    // 1. Xóa trạng thái trên giao diện trước để tránh chặn màn hình
     incomingRef.current = null;
     setIncomingRequest(null);
-
-    // 2. Bất kể là bấm "Từ chối" hay bị "Timeout", ĐỀU PHẢI báo lên Backend giải phóng tài xế
     if (currentReq && currentReq.requestId) {
       try {
         await tripApi.reject(currentReq.requestId);
@@ -252,6 +299,10 @@ export default function DriverPage({ user, onLogout }) {
       await tripApi.complete(currentTrip.tripId);
       setTripStatus('IDLE');
       setCurrentTrip(null);
+      // ── CHAT ADDED: reset chat khi hoàn thành chuyến ──
+      setChatOpen(false);
+      setChatTripId(null);
+      setUnreadCount(0);
     } catch (err) {
       alert(err.response?.data?.message || 'Không thể hoàn thành chuyến');
     } finally {
@@ -394,7 +445,7 @@ export default function DriverPage({ user, onLogout }) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-2xl p-3.5">
+              <div className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-2xl p-3.5 mb-3">
                 <div>
                   <p className="text-xs text-amber-600 font-medium mb-0.5">Giá chuyến</p>
                   <p className="font-black text-xl text-amber-600">
@@ -410,6 +461,19 @@ export default function DriverPage({ user, onLogout }) {
                   {actionLoading ? '⏳...' : '✓ Hoàn thành'}
                 </button>
               </div>
+
+              {/* ── CHAT ADDED: nút chat trong active trip ── */}
+              <button
+                onClick={() => { setChatOpen(true); setUnreadCount(0); }}
+                className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-bold rounded-2xl transition text-sm flex items-center justify-center gap-2">
+                <span>💬</span>
+                Chat với hành khách
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
             </div>
           )}
 
@@ -447,46 +511,41 @@ export default function DriverPage({ user, onLogout }) {
         </aside>
 
         {/* ════ RIGHT MAP ════ */}
-<div className="flex-1 relative overflow-hidden">
-  <MapContainer
-    center={[location.lat, location.lng]}
-    zoom={15}
-    style={{ height: '100%', width: '100%' }}
-  >
-    <TileLayer
-      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-    />
-    
-    {/* Marker vị trí hiện tại của Tài xế */}
-    <Marker position={[location.lat, location.lng]} icon={driverIcon}>
-      <Popup><div className="text-sm font-semibold">📍 Vị trí của bạn</div></Popup>
-    </Marker>
+        <div className="flex-1 relative overflow-hidden">
+          <MapContainer
+            center={[location.lat, location.lng]}
+            zoom={15}
+            style={{ height: '100%', width: '100%' }}
+          >
+            <TileLayer
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
 
-    {/* HIỂN THỊ ĐIỂM ĐÓN VÀ ĐIỂM TRẢ KHI ĐÃ NHẬN CHUYẾN */}
-    {tripStatus === 'MATCHED' && currentTrip && (
-      <>
-        {/* 1. Điểm đón khách (Màu xanh lá) */}
-        {currentTrip.pickupLat && currentTrip.pickupLng && (
-          <Marker position={[currentTrip.pickupLat, currentTrip.pickupLng]} icon={pickupIcon}>
-            <Popup>
-              <div className="text-xs font-bold text-emerald-600">🟢 Điểm đón khách</div>
-              <div className="text-xs text-gray-500">{currentTrip.pickup}</div>
-            </Popup>
-          </Marker>
-        )}
-        
-        {/* 2. BỔ SUNG: Điểm trả khách (Màu đỏ / Cam) */}
-        {currentTrip.destinationLat && currentTrip.destinationLng && (
-          <Marker position={[currentTrip.destinationLat, currentTrip.destinationLng]} icon={destIcon}>
-            <Popup>
-              <div className="text-xs font-bold text-orange-600">🔴 Điểm trả khách (Đến)</div>
-              <div className="text-xs text-gray-500">{currentTrip.destination}</div>
-            </Popup>
-          </Marker>
-        )}
-      </>
-    )}
-  </MapContainer>
+            <Marker position={[location.lat, location.lng]} icon={driverIcon}>
+              <Popup><div className="text-sm font-semibold">📍 Vị trí của bạn</div></Popup>
+            </Marker>
+
+            {tripStatus === 'MATCHED' && currentTrip && (
+              <>
+                {currentTrip.pickupLat && currentTrip.pickupLng && (
+                  <Marker position={[currentTrip.pickupLat, currentTrip.pickupLng]} icon={pickupIcon}>
+                    <Popup>
+                      <div className="text-xs font-bold text-emerald-600">🟢 Điểm đón khách</div>
+                      <div className="text-xs text-gray-500">{currentTrip.pickup}</div>
+                    </Popup>
+                  </Marker>
+                )}
+                {currentTrip.destinationLat && currentTrip.destinationLng && (
+                  <Marker position={[currentTrip.destinationLat, currentTrip.destinationLng]} icon={destIcon}>
+                    <Popup>
+                      <div className="text-xs font-bold text-orange-600">🔴 Điểm trả khách</div>
+                      <div className="text-xs text-gray-500">{currentTrip.destination}</div>
+                    </Popup>
+                  </Marker>
+                )}
+              </>
+            )}
+          </MapContainer>
 
           {/* Offline map overlay */}
           {!isOnline && (
@@ -500,7 +559,7 @@ export default function DriverPage({ user, onLogout }) {
           )}
 
           {/* Online pill */}
-          {isOnline && tripStatus === 'IDLE' && (
+          {isOnline === true && tripStatus === 'IDLE' && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg z-10 flex items-center gap-2 pointer-events-none"
               style={{ background: 'linear-gradient(135deg,#f59e0b,#ea580c)' }}>
               <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
@@ -522,6 +581,15 @@ export default function DriverPage({ user, onLogout }) {
       {incomingRequest && (
         <RideRequestModal request={incomingRequest} onAccept={handleAccept} onReject={handleReject} />
       )}
+
+      {/* ── CHAT ADDED: ChatPanel ── */}
+      <ChatPanel
+        tripId={chatTripId}
+        currentUserId={user.id}
+        isOpen={chatOpen}
+        onClose={() => setChatOpen(false)}
+        onUnread={() => setUnreadCount(n => n + 1)}
+      />
     </div>
   );
 }

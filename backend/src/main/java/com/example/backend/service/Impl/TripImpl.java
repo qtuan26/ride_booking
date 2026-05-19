@@ -34,7 +34,7 @@ public class TripImpl implements TripService {
     private final MongoTemplate mongoTemplate;
     private final SimpMessagingTemplate messagingTemplate;
 
-    private static final int DRIVER_TIMEOUT_MINUTES = 2;
+    private static final int DRIVER_TIMEOUT_MINUTES = 30;
     private static final double MAX_RADIUS_KM = 50.0;
 
     // ─── 1. Customer đặt chuyến ───
@@ -146,7 +146,7 @@ public class TripImpl implements TripService {
                 .driverId(driver.getId())
                 .status(RideRequestStatus.PENDING.name())
                 .sentAt(LocalDateTime.now())
-                .expiredAt(LocalDateTime.now().plusMinutes(DRIVER_TIMEOUT_MINUTES))
+                .expiredAt(LocalDateTime.now().plusSeconds(DRIVER_TIMEOUT_MINUTES))
                 .build();
 
         rideRequestRepo.save(request);
@@ -295,6 +295,112 @@ public class TripImpl implements TripService {
             tripRepo.save(trip);
             notifyCustomerSimple(trip.getCustomerId(), "CANCELLED", tripId);
         }
+    }
+
+    @Override
+    public TripResponse getActiveTrip(String userId, String role) {
+        List<String> activeStatuses = List.of(
+                TripStatus.SEARCHING.name(),
+                TripStatus.MATCHED.name(),
+                TripStatus.IN_PROGRESS.name()
+        );
+
+        Optional<Trip> tripOpt;
+
+        if ("DRIVER".equals(role)) {
+            tripOpt = tripRepo.findFirstByDriverIdAndStatusIn(userId, activeStatuses);
+        } else {
+            tripOpt = tripRepo.findFirstByCustomerIdAndStatusIn(userId, activeStatuses);
+        }
+
+        if (tripOpt.isEmpty()) {
+            // Không có chuyến active → trả null data, FE sẽ hiển thị IDLE
+            return TripResponse.builder()
+                    .status("IDLE")
+                    .build();
+        }
+
+        Trip trip = tripOpt.get();
+
+        TripResponse.TripResponseBuilder builder = TripResponse.builder()
+                .tripId(trip.getId())
+                .status(trip.getStatus())
+                .pickup(trip.getPickup() != null ? trip.getPickup().getAddress() : null)
+                .destination(trip.getDestination() != null ? trip.getDestination().getAddress() : null)
+                .price(trip.getPrice())
+                .distanceKm(trip.getDistanceKm());
+
+        // Nếu đã MATCHED → kèm thông tin driver
+        if (TripStatus.MATCHED.name().equals(trip.getStatus()) && trip.getDriverId() != null) {
+            driverRepo.findById(trip.getDriverId()).ifPresent(driver -> {
+                EtaResult eta = calcEta(driver, trip);
+                builder.etaMinutes(eta.minutes())
+                        .driverDistanceKm(eta.distanceKm())
+                        .driver(TripResponse.DriverInfo.builder()
+                                .driverId(driver.getId())
+                                .rating(driver.getRating())
+                                .lat(driver.getCurrentLocation() != null
+                                        ? driver.getCurrentLocation().getY() : 0)
+                                .lng(driver.getCurrentLocation() != null
+                                        ? driver.getCurrentLocation().getX() : 0)
+                                .build());
+            });
+        }
+
+        return builder.build();
+    }
+
+    @Override
+    public TripResponse cancelTrip(String customerId, String tripId) {
+        Trip trip = tripRepo.findById(tripId)
+                .orElseThrow(() -> new ErrorException(ErrorCode.NOT_FOUND, "Chuyến không tồn tại"));
+
+        // Chỉ customer của chuyến mới được hủy
+        if (!trip.getCustomerId().equals(customerId))
+            throw new ErrorException(ErrorCode.FORBIDDEN);
+
+        // Chỉ hủy được khi đang SEARCHING hoặc MATCHED
+        if (!List.of(TripStatus.SEARCHING.name(), TripStatus.MATCHED.name())
+                .contains(trip.getStatus())) {
+            throw new ErrorException(ErrorCode.INVALID,
+                    "Không thể hủy chuyến ở trạng thái " + trip.getStatus());
+        }
+
+        trip.setStatus(TripStatus.CANCELLED.name());
+        tripRepo.save(trip);
+
+        // Nếu đã MATCHED → giải phóng driver
+        if (trip.getDriverId() != null) {
+            driverRepo.findById(trip.getDriverId()).ifPresent(driver -> {
+                driver.setBusy(false);
+                driverRepo.save(driver);
+                // Báo driver biết chuyến bị hủy
+                notifyDriverCancelled(driver.getId(), tripId);
+            });
+        }
+
+        // Hủy tất cả RideRequest PENDING của chuyến này
+        List<RideRequest> pendingRequests = rideRequestRepo.findByTripIdAndStatus(tripId, RideRequestStatus.PENDING.name());
+        pendingRequests.forEach(req -> {
+            req.setStatus(RideRequestStatus.EXPIRED.name());
+            rideRequestRepo.save(req);
+        });
+
+        log.info("Trip {} cancelled by customer {}", tripId, customerId);
+
+        return TripResponse.builder()
+                .tripId(tripId)
+                .status(TripStatus.CANCELLED.name())
+                .message("Chuyến đã được hủy.")
+                .build();
+    }
+
+    // Helper notify driver bị hủy chuyến
+    private void notifyDriverCancelled(String driverId, String tripId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("type", "TRIP_CANCELLED");
+        payload.put("tripId", tripId);
+        messagingTemplate.convertAndSend("/topic/driver/" + driverId, payload);
     }
 
     // ─── Helpers ───

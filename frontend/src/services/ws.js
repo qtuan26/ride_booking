@@ -1,16 +1,12 @@
 import { Client } from '@stomp/stompjs';
 
 let stompClient = null;
-const subscriptions = {}; 
 
 /**
- * @param {string} userId
- * @param {'DRIVER' | 'CUSTOMER'} role
- * @param {function} onMessage   - callback khi nhận tin WS
- * @param {function} [setConnected] - callback cập nhật trạng thái kết nối (optional)
+ * Connect websocket chính
  */
 export const connectWS = (userId, role, onMessage, setConnected) => {
-  // Nếu đang có client thì deactivate trước
+  // Nếu đang có client thì disconnect client cũ
   if (stompClient) {
     stompClient.deactivate();
     stompClient = null;
@@ -22,7 +18,10 @@ export const connectWS = (userId, role, onMessage, setConnected) => {
 
     onConnect: () => {
       console.log('✅ WS connected');
-      if (setConnected) setConnected(true);
+
+      if (setConnected) {
+        setConnected(true);
+      }
 
       const topic =
         role === 'DRIVER'
@@ -33,6 +32,7 @@ export const connectWS = (userId, role, onMessage, setConnected) => {
 
       stompClient.subscribe(topic, (msg) => {
         console.log('📨 Raw WS message:', msg.body);
+
         try {
           onMessage(JSON.parse(msg.body));
         } catch (e) {
@@ -43,44 +43,58 @@ export const connectWS = (userId, role, onMessage, setConnected) => {
 
     onDisconnect: () => {
       console.log('❌ WS disconnected');
-      if (setConnected) setConnected(false);
+
+      if (setConnected) {
+        setConnected(false);
+      }
     },
 
     onStompError: (frame) => {
       console.error('WS STOMP error:', frame);
-      if (setConnected) setConnected(false);
+
+      if (setConnected) {
+        setConnected(false);
+      }
     },
   });
 
   stompClient.activate();
+
   return stompClient;
 };
-// Subscribe kênh chat của 1 chuyến
-export const subscribeChat = (tripId, onChatMessage) => {
-  if (!stompClient?.connected) {
-    console.warn('WS not connected, cannot subscribe chat');
-    return;
-  }
-  const topic = `/topic/chat/${tripId}`;
-  if (subscriptions[topic]) return; // đã subscribe rồi
-  subscriptions[topic] = stompClient.subscribe(topic, (msg) => {
-    try { onChatMessage(JSON.parse(msg.body)); }
-    catch (e) { console.error('Chat parse error', e); }
-  });
-  console.log('SUBSCRIBE CHAT:', topic);
-};
 
-export const unsubscribeChat = (tripId) => {
-  const topic = `/topic/chat/${tripId}`;
-  if (subscriptions[topic]) {
-    subscriptions[topic].unsubscribe();
-    delete subscriptions[topic];
+/**
+ * Subscribe chat theo trip
+ * FIX:
+ * - Mỗi component có subscription riêng
+ * - Không dùng cache global nữa
+ */
+export const subscribeChat = (tripId, onChatMessage) => {
+  if (!stompClient || !stompClient.connected) {
+    console.warn('WS not connected, cannot subscribe chat');
+    return null;
   }
+
+  const topic = `/topic/chat/${tripId}`;
+
+  console.log('SUBSCRIBE CHAT:', topic);
+
+  const subscription = stompClient.subscribe(topic, (msg) => {
+    try {
+      const parsed = JSON.parse(msg.body);
+
+      console.log('💬 Chat message:', parsed);
+
+      onChatMessage(parsed);
+    } catch (e) {
+      console.error('Chat parse error', e);
+    }
+  });
+
+  return subscription;
 };
 
 export const disconnectWS = () => {
-  Object.values(subscriptions).forEach(s => s?.unsubscribe());
-  Object.keys(subscriptions).forEach(k => delete subscriptions[k]);
   if (stompClient) {
     stompClient.deactivate();
     stompClient = null;

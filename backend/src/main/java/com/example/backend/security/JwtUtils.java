@@ -37,14 +37,16 @@ public class JwtUtils {
     public String generateToken(User user){
         String id = user.getId();
         String email = user.getEmail();
-        return generateToken(id,email);
+        String role = user.getRole();
+        return generateToken(id,email,role);
     }
 
-    public String generateToken(String id,String username){
+    public String generateToken(String id,String username, String role){
 
         return Jwts.builder()
                 .setSubject(username)
                 .claim("id",id)
+                .claim("role", role)
                 .claim("token_type", "access")
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(Instant.now().plus(VALID_DURATION, ChronoUnit.HOURS).toEpochMilli()))
@@ -55,13 +57,15 @@ public class JwtUtils {
     public String generateRefreshToken(User user){
         String id = user.getId();
         String username = user.getEmail();
-        return generateRefreshToken(id,username);
+        String role = user.getRole();
+        return generateRefreshToken(id,username,role);
     }
-    public String generateRefreshToken(String id,String username){
+    public String generateRefreshToken(String id,String username, String role){
         Date now = new Date();
         return Jwts.builder()
                 .setSubject(username)
                 .claim("id",id)
+                .claim("role", role)
                 .claim("token_type", "refresh")
                 .setIssuedAt(new Date(System.currentTimeMillis()))
                 .setExpiration(new Date(Instant.now().plus(REFRESHABLE_DURATION, ChronoUnit.HOURS).toEpochMilli()))
@@ -79,6 +83,12 @@ public class JwtUtils {
                         .parseClaimsJws(token)
                         .getBody());
     }
+    public String getRoleFromToken(String token){
+        Claims claims = extractAllClaims(token);
+        if (claims == null) return null;
+        return claims.get("role", String.class);
+    }
+
     public boolean isTokenValid(String token, UserDetails userDetails){
         final String username = getUsernameFromToken(token);
         return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));

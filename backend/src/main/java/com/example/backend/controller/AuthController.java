@@ -7,6 +7,7 @@ import com.example.backend.dto.request.UserRequest;
 import com.example.backend.dto.response.AuthResponse;
 import com.example.backend.dto.response.RefreshTokenResponse;
 import com.example.backend.dto.response.UserResponse;
+import com.example.backend.security.JwtUtils;
 import com.example.backend.service.AuthenticationService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class AuthController {
     AuthenticationService authenticationService;
+    JwtUtils jwtUtils;
 
 
     @PostMapping("/login")
@@ -43,5 +45,12 @@ public class AuthController {
     public ApiResource<RefreshTokenResponse> refreshToken(@RequestBody RefreshTokenRequest request){
         RefreshTokenResponse refresh = authenticationService.refreshToken(request);
         return ApiResource.ok(refresh, "SUCCESS");
+    }
+    @GetMapping("/me")
+    public ApiResource<UserResponse> getMe(
+            @RequestHeader("Authorization") String bearer) {
+        String userId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        UserResponse response = authenticationService.getMe(userId);
+        return ApiResource.ok(response, "SUCCESS");
     }
 }

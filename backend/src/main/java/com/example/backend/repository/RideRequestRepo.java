@@ -12,7 +12,7 @@ import java.util.Set;
 
 @Repository
 public interface RideRequestRepo extends MongoRepository<RideRequest, String> {
-    Optional<RideRequest> findByTripIdAndStatus(String tripId, String status);
+    List<RideRequest> findByTripIdAndStatus(String tripId, String status);
     List<RideRequest> findByStatusAndExpiredAtBefore(String status, LocalDateTime time);
     List<RideRequest> findByDriverIdAndStatus(String driverId, String status);
     List<RideRequest> findByTripId(String tripId);

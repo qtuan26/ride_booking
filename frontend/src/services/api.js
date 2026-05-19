@@ -14,6 +14,7 @@ export const authApi = {
   login: (data) => api.post('/api/auth/login', data),
   register: (data) => api.post('/api/auth/register', data),
   logout: () => api.post('/api/auth/logout'),
+   me:       ()     => api.get('/api/auth/me'),
 };
 
 export const tripApi = {
@@ -21,6 +22,8 @@ export const tripApi = {
   accept: (requestId) => api.post(`/api/trips/requests/${requestId}/accept`),
   reject: (requestId) => api.post(`/api/trips/requests/${requestId}/reject`),
   complete: (tripId) => api.post(`/api/trips/${tripId}/complete`),
+  cancel:    (tripId)    => api.post(`/api/trips/${tripId}/cancel`),
+  getActive: ()          => api.get('/api/trips/active'),
 };
 
 export const driverApi = {
@@ -31,6 +34,7 @@ export const driverApi = {
   // Cập nhật vị trí realtime
   updateLocation: (lat, lng) =>
     api.patch('/api/drivers/location', { lat, lng }),
+  getMe: () => api.get('/api/drivers/me'),
 };
 export const chatApi = {
   send: (tripId, content) =>
@@ -59,20 +63,62 @@ export const geocodeApi = {
 };
 
 // OSRM routing (free, no API key)
+// OSRM routing
+// OSRM routing
 export const routeApi = {
-  getRoute: async (from, to) => {
-    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
+  getRoute: async (from, to, vehicleType = 'BIKE') => {
+
+    // OSRM chỉ có driving / cycling / walking
+    // dùng cycling cho xe máy sẽ thực tế hơn ở VN
+    const profile =
+      vehicleType === 'CAR'
+        ? 'driving'
+        : 'cycling';
+
+    const url =
+      `https://router.project-osrm.org/route/v1/${profile}/` +
+      `${from.lng},${from.lat};${to.lng},${to.lat}` +
+      `?overview=full&geometries=geojson`;
+
     const res = await fetch(url);
     const data = await res.json();
+
     if (data.routes?.[0]) {
+
+      const route = data.routes[0];
+
+      const distanceKm = route.distance / 1000;
+
+      // KHÔNG dùng duration trực tiếp nữa
+      // tự tính theo tốc độ trung bình VN
+      const avgSpeed =
+        vehicleType === 'CAR'
+          ? 28 // km/h
+          : 22; // xe máy HCM thực tế
+
+      const durationMinutes =
+        Math.max(
+          3,
+          Math.round((distanceKm / avgSpeed) * 60)
+        );
+
       return {
-        coordinates: data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]),
-        distanceKm: (data.routes[0].distance / 1000).toFixed(1),
-        durationMinutes: Math.round(data.routes[0].duration / 60),
+        coordinates: route.geometry.coordinates.map(
+          ([lng, lat]) => [lat, lng]
+        ),
+
+        distanceKm: distanceKm.toFixed(1),
+
+        durationMinutes,
       };
     }
+
     return null;
   },
+  getDriverRoute: (tripId, driverLat, driverLng) =>
+    api.get('/api/route/driver-to-trip', {
+      params: { tripId, driverLat, driverLng }
+    }),
 };
 
 export default api;

@@ -10,4 +10,6 @@ public interface TripService {
     TripResponse rejectRide(String driverUserId, String requestId);
     TripResponse completeTrip(String driverUserId, String tripId);
     void handleExpiredOrRejected(RideRequest failedRequest);
+    TripResponse getActiveTrip(String userId, String role);
+    TripResponse cancelTrip(String customerId, String tripId);
 }

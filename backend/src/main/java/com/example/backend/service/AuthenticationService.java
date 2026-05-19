@@ -15,4 +15,5 @@ public interface AuthenticationService {
     void saveTokenToRedis(User user, String refresh_token);
     void logout(String token);
     RefreshTokenResponse refreshToken(RefreshTokenRequest token);
+    UserResponse getMe(String userId);
 }

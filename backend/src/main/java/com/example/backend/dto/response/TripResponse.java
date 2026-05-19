@@ -9,6 +9,10 @@ public class TripResponse {
     private String status;
     private String message;
     private DriverInfo driver; // null when still SEARCHING
+    private String pickup;
+    private String destination;
+    private int price;
+    private double distanceKm;
     private Integer etaMinutes;      // thời gian tài xế đến điểm đón
     private Double driverDistanceKm; //khoảng cách tài xế đến điểm đón
 

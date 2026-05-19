@@ -66,4 +66,21 @@ public class TripController {
         TripResponse response = tripService.completeTrip(driverUserId, tripId);
         return ApiResource.ok(response, "SUCCESS");
     }
+    @GetMapping("/active")
+    public ApiResource<TripResponse> getActiveTrip(
+            @RequestHeader("Authorization") String bearer) {
+        String userId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        String role   = jwtUtils.getRoleFromToken(bearer.substring(7));
+        TripResponse response = tripService.getActiveTrip(userId, role);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+    @PostMapping("/{tripId}/cancel")
+    public ApiResource<TripResponse> cancel(
+            @RequestHeader("Authorization") String bearer,
+            @PathVariable String tripId) {
+
+        String customerId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        TripResponse response = tripService.cancelTrip(customerId, tripId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
 }

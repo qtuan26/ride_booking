@@ -3,6 +3,7 @@ package com.example.backend.service.Impl;
 
 import com.example.backend.dto.request.DriverStatusRequest;
 import com.example.backend.dto.request.LocationUpdateRequest;
+import com.example.backend.dto.response.DriverStatusResponse;
 import com.example.backend.exception.ErrorCode;
 import com.example.backend.exception.ErrorException;
 import com.example.backend.model.Driver;
@@ -50,5 +51,22 @@ public class DriverImpl implements DriverService {
         driver.setCurrentLocation(new GeoJsonPoint(req.getLng(), req.getLat()));
         driverRepo.save(driver);
         return driver;
+    }
+
+    @Override
+    public DriverStatusResponse getDriverStatus(String driverId) {
+        Driver driver = driverRepo.findById(driverId)
+                .orElseThrow(() -> new ErrorException(ErrorCode.NOT_FOUND));
+        return DriverStatusResponse.builder()
+                .id(driver.getId())
+                .isOnline(driver.isOnline())
+                .isBusy(driver.isBusy())
+                .rating(driver.getRating())
+                .totalTrips(driver.getTotalTrips())
+                .currentLat(driver.getCurrentLocation() != null
+                        ? driver.getCurrentLocation().getY() : null)
+                .currentLng(driver.getCurrentLocation() != null
+                        ? driver.getCurrentLocation().getX() : null)
+                .build();
     }
 }

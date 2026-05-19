@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { chatApi } from '../services/api';
-import { subscribeChat, unsubscribeChat } from '../services/ws';
+import { subscribeChat } from '../services/ws';
 
 export default function ChatPanel({ tripId, currentUserId, isOpen, onClose, onUnread }) {
   const [messages, setMessages] = useState([]);
@@ -27,20 +27,40 @@ export default function ChatPanel({ tripId, currentUserId, isOpen, onClose, onUn
   useEffect(() => {
     if (!tripId) return;
 
-    subscribeChat(tripId, (msg) => {
-      setMessages(prev => {
-        // Tránh duplicate
-        if (prev.find(m => m.id === msg.id)) return prev;
+    const subscription = subscribeChat(tripId, (msg) => {
+
+        setMessages(prev => {
+
+        // Tránh duplicate message
+        const exists = prev.some(m => {
+            if (msg.id && m.id) {
+            return m.id === msg.id;
+            }
+
+            return (
+            m.senderId === msg.senderId &&
+            m.content === msg.content &&
+            m.sentAt === msg.sentAt
+            );
+        });
+
+        if (exists) {
+            return prev;
+        }
+
         return [...prev, msg];
-      });
-      // Nếu panel đang đóng → báo unread
-      if (!isOpen && msg.senderId !== currentUserId) {
+        });
+
+        // Nếu chat đang đóng -> tăng unread
+        if (!isOpen && msg.senderId !== currentUserId) {
         onUnread?.();
-      }
+        }
     });
 
-    return () => unsubscribeChat(tripId);
-  }, [tripId]);
+    return () => {
+        subscription?.unsubscribe();
+    };
+    }, [tripId, isOpen, currentUserId, onUnread]);
 
   // Auto scroll xuống cuối
   useEffect(() => {
