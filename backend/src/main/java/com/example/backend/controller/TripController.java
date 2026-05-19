@@ -57,4 +57,13 @@ public class TripController {
         TripResponse response = tripService.rejectRide(driverUserId, requestId);
         return ApiResource.ok(response, "SUCCESS");
     }
+    @PostMapping("/{tripId}/complete")
+    public ApiResource<TripResponse> complete(
+            @RequestHeader("Authorization") String bearer,
+            @PathVariable String tripId) {
+
+        String driverUserId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        TripResponse response = tripService.completeTrip(driverUserId, tripId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
 }

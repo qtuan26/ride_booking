@@ -8,5 +8,6 @@ public interface TripService {
     TripResponse bookRide(String customerId, TripRequest request);
     TripResponse acceptRide(String driverUserId, String requestId);
     TripResponse rejectRide(String driverUserId, String requestId);
+    TripResponse completeTrip(String driverUserId, String tripId);
     void handleExpiredOrRejected(RideRequest failedRequest);
 }

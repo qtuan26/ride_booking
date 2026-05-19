@@ -21,7 +21,7 @@ public class Driver {
 //    private String userId;
 
     @Field("vehicle")
-    private Object vehicle;
+    private Vehicle vehicle;
 
     @Field("isOnline")
     private boolean isOnline;

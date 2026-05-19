@@ -1,6 +1,7 @@
 import { Client } from '@stomp/stompjs';
 
 let stompClient = null;
+const subscriptions = {}; 
 
 /**
  * @param {string} userId
@@ -54,8 +55,32 @@ export const connectWS = (userId, role, onMessage, setConnected) => {
   stompClient.activate();
   return stompClient;
 };
+// Subscribe kênh chat của 1 chuyến
+export const subscribeChat = (tripId, onChatMessage) => {
+  if (!stompClient?.connected) {
+    console.warn('WS not connected, cannot subscribe chat');
+    return;
+  }
+  const topic = `/topic/chat/${tripId}`;
+  if (subscriptions[topic]) return; // đã subscribe rồi
+  subscriptions[topic] = stompClient.subscribe(topic, (msg) => {
+    try { onChatMessage(JSON.parse(msg.body)); }
+    catch (e) { console.error('Chat parse error', e); }
+  });
+  console.log('SUBSCRIBE CHAT:', topic);
+};
+
+export const unsubscribeChat = (tripId) => {
+  const topic = `/topic/chat/${tripId}`;
+  if (subscriptions[topic]) {
+    subscriptions[topic].unsubscribe();
+    delete subscriptions[topic];
+  }
+};
 
 export const disconnectWS = () => {
+  Object.values(subscriptions).forEach(s => s?.unsubscribe());
+  Object.keys(subscriptions).forEach(k => delete subscriptions[k]);
   if (stompClient) {
     stompClient.deactivate();
     stompClient = null;

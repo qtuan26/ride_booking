@@ -1,19 +1,31 @@
 import { useState, useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
 import L from 'leaflet';
-import { tripApi } from '../services/api';
+import { tripApi, driverApi } from '../services/api';
 import { connectWS, disconnectWS } from '../services/ws';
+import ChatPanel from './ChatPanel';
 
+// ── Icons ──
+const pickupIcon = new L.Icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34],
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+  shadowSize: [41, 41],
+});
+const destIcon = new L.Icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34],
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+  shadowSize: [41, 41],
+});
 const driverIcon = new L.Icon({
   iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-  iconSize: [25, 41], iconAnchor: [12, 41],
+  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34],
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
   shadowSize: [41, 41],
 });
 
-// ─────────────────────────────────────────
-// Modal nhận chuyến với countdown
-// ─────────────────────────────────────────
+// ── Modal nhận chuyến ──
 function RideRequestModal({ request, onAccept, onReject }) {
   const [countdown, setCountdown] = useState(120);
   const timer = useRef(null);
@@ -21,11 +33,7 @@ function RideRequestModal({ request, onAccept, onReject }) {
   useEffect(() => {
     timer.current = setInterval(() => {
       setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer.current);
-          onReject('timeout');
-          return 0;
-        }
+        if (prev <= 1) { clearInterval(timer.current); onReject('timeout'); return 0; }
         return prev - 1;
       });
     }, 1000);
@@ -38,82 +46,76 @@ function RideRequestModal({ request, onAccept, onReject }) {
   const urgent = countdown <= 30;
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[9999] p-4">
-      <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden animate-bounce-in">
-
-        {/* Timer bar */}
-        <div className="h-2 bg-gray-100">
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
+      <div
+        className="bg-white rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden border border-stone-100"
+        style={{ animation: 'modalPop 0.35s cubic-bezier(0.34,1.56,0.64,1)' }}
+      >
+        <div className="h-1.5 bg-stone-100">
           <div
-            className={`h-full transition-all duration-1000 ${urgent ? 'bg-red-500' : 'bg-orange-400'}`}
+            className={`h-full transition-all duration-1000 ${urgent ? 'bg-red-500' : 'bg-amber-500'}`}
             style={{ width: `${progress}%` }}
           />
         </div>
-
-        <div className="p-5">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl">🛵</span>
-              <h3 className="font-bold text-gray-800 text-lg">Chuyến mới!</h3>
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-50 flex items-center justify-center text-2xl">🛵</div>
+              <div>
+                <h3 className="font-black text-gray-900 text-lg leading-tight">Chuyến đi mới!</h3>
+                <p className="text-gray-400 text-xs">Xác nhận để nhận chuyến</p>
+              </div>
             </div>
-            <div className={`text-3xl font-bold tabular-nums ${urgent ? 'text-red-500' : 'text-orange-500'}`}>
+            <div className={`text-3xl font-black tabular-nums ${urgent ? 'text-red-500' : 'text-amber-600'}`}>
               {mins}:{secs.toString().padStart(2, '0')}
             </div>
           </div>
 
-          {/* Trip details */}
-          <div className="space-y-3 mb-5">
-            <div className="flex gap-3 items-start bg-green-50 border border-green-100 rounded-xl p-3">
-              <span className="mt-0.5 text-lg">🟢</span>
+          <div className="space-y-2 mb-5">
+            <div className="flex gap-3 items-start bg-emerald-50 border border-emerald-100 rounded-2xl p-3.5">
+              <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <div className="w-2.5 h-2.5 rounded-full bg-white" />
+              </div>
               <div>
-                <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide">Điểm đón</p>
-                <p className="text-sm text-gray-800 font-medium mt-0.5">{request.pickup}</p>
+                <p className="text-xs text-emerald-600 font-bold uppercase tracking-wide mb-0.5">Điểm đón</p>
+                <p className="text-sm text-gray-800 font-medium">{request.pickup}</p>
               </div>
             </div>
-            <div className="flex items-center gap-2 px-3">
-              <div className="flex-1 h-px bg-gray-200" />
-              <span className="text-gray-300 text-xs">↓</span>
-              <div className="flex-1 h-px bg-gray-200" />
-            </div>
-            <div className="flex gap-3 items-start bg-red-50 border border-red-100 rounded-xl p-3">
-              <span className="mt-0.5 text-lg">🔴</span>
+            <div className="flex justify-center"><div className="w-px h-3 bg-stone-200" /></div>
+            <div className="flex gap-3 items-start bg-rose-50 border border-rose-100 rounded-2xl p-3.5">
+              <div className="w-6 h-6 rounded-full bg-rose-500 flex items-center justify-center flex-shrink-0 mt-0.5">
+                <div className="w-2.5 h-2.5 rounded-full bg-white" />
+              </div>
               <div>
-                <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide">Điểm đến</p>
-                <p className="text-sm text-gray-800 font-medium mt-0.5">{request.destination}</p>
+                <p className="text-xs text-rose-600 font-bold uppercase tracking-wide mb-0.5">Điểm đến</p>
+                <p className="text-sm text-gray-800 font-medium">{request.destination}</p>
               </div>
             </div>
           </div>
 
-          {/* Price & distance */}
           <div className="grid grid-cols-2 gap-3 mb-5">
-            <div className="bg-orange-50 border border-orange-100 rounded-xl p-3 text-center">
-              <p className="text-xs text-gray-400 font-medium">Giá chuyến</p>
-              <p className="font-bold text-orange-500 text-xl mt-1">
-                {parseInt(request.price || 0).toLocaleString('vi-VN')}
-                <span className="text-sm font-normal">đ</span>
+            <div className="bg-amber-50 border border-amber-100 rounded-2xl p-3.5 text-center">
+              <p className="text-xs text-amber-600 font-medium mb-1">Giá chuyến</p>
+              <p className="font-black text-amber-600 text-2xl leading-tight">
+                {parseInt(request.price || 0).toLocaleString('vi-VN')}<span className="text-sm font-semibold">đ</span>
               </p>
             </div>
-            <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-center">
-              <p className="text-xs text-gray-400 font-medium">Khoảng cách</p>
-              <p className="font-bold text-blue-600 text-xl mt-1">
-                {request.distanceKm}
-                <span className="text-sm font-normal"> km</span>
+            <div className="bg-sky-50 border border-sky-100 rounded-2xl p-3.5 text-center">
+              <p className="text-xs text-sky-600 font-medium mb-1">Khoảng cách</p>
+              <p className="font-black text-sky-600 text-2xl leading-tight">
+                {request.distanceKm}<span className="text-sm font-semibold"> km</span>
               </p>
             </div>
           </div>
 
-          {/* Buttons */}
           <div className="flex gap-3">
-            <button
-              onClick={() => onReject('manual')}
-              className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 active:scale-95 text-gray-700 font-semibold rounded-xl transition-all"
-            >
-              ✕ Từ chối
+            <button onClick={() => onReject('manual')}
+              className="flex-1 py-3.5 bg-stone-100 hover:bg-stone-200 text-gray-700 font-semibold rounded-2xl transition text-sm">
+              Từ chối
             </button>
-            <button
-              onClick={onAccept}
-              className="flex-1 py-3.5 bg-green-500 hover:bg-green-600 active:scale-95 text-white font-bold rounded-xl transition-all shadow-lg shadow-green-200"
-            >
+            <button onClick={onAccept}
+              className="flex-1 py-3.5 text-white font-bold rounded-2xl transition text-sm active:scale-95"
+              style={{ background: 'linear-gradient(135deg,#f59e0b,#ea580c)', boxShadow: '0 4px 20px rgba(245,158,11,.35)' }}>
               ✓ Nhận chuyến
             </button>
           </div>
@@ -123,273 +125,402 @@ function RideRequestModal({ request, onAccept, onReject }) {
   );
 }
 
-// ─────────────────────────────────────────
-// Main DriverPage
-// ─────────────────────────────────────────
+// ── Main DriverPage ──
 export default function DriverPage({ user, onLogout }) {
   const [isOnline, setIsOnline] = useState(false);
   const [location, setLocation] = useState({ lat: 10.7769, lng: 106.7009 });
+  const [locationReady, setLocationReady] = useState(false);
   const [incomingRequest, setIncomingRequest] = useState(null);
-  const [tripStatus, setTripStatus] = useState('IDLE'); // IDLE | MATCHED
+  const [tripStatus, setTripStatus] = useState('IDLE');
   const [currentTrip, setCurrentTrip] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
   const [earnings, setEarnings] = useState(0);
   const [tripsToday, setTripsToday] = useState(0);
   const [wsConnected, setWsConnected] = useState(false);
 
-  // Ref để tránh stale closure trong WebSocket callback
   const isOnlineRef = useRef(false);
   const incomingRef = useRef(null);
+  const locationIntervalRef = useRef(null);
 
-  // Đồng bộ ref với state
-  const toggleOnline = (val) => {
-    isOnlineRef.current = val;
-    setIsOnline(val);
-  };
-
-  // Lấy vị trí thật từ browser
   useEffect(() => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => console.log('Geolocation unavailable, using default')
+        (pos) => { setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setLocationReady(true); },
+        () => setLocationReady(true)
       );
-    }
+    } else setLocationReady(true);
   }, []);
 
-  // WebSocket — chỉ connect 1 lần, không reconnect khi isOnline thay đổi
   useEffect(() => {
-    console.log('Connecting WebSocket for driver:', user.id);
-
-    const client = connectWS(user.id, 'DRIVER', (msg) => {
-      console.log('📨 WS message received:', msg);
-
+    connectWS(user.id, 'DRIVER', (msg) => {
+      // Dùng trực tiếp isOnlineRef và incomingRef để tránh lỗi Stale Closure của React
       if (msg.type === 'NEW_RIDE_REQUEST') {
-        if (isOnlineRef.current) {
-          // Chỉ nhận nếu chưa có request đang chờ
-          if (!incomingRef.current) {
-            console.log('✅ Showing ride request modal');
-            incomingRef.current = msg;
-            setIncomingRequest(msg);
-          } else {
-            console.log('⚠️ Already have a pending request, ignoring');
-          }
+        if (isOnlineRef.current && !incomingRef.current && tripStatus === 'IDLE') {
+          console.info("Nhận được cuốc xe mới từ WS:", msg);
+          incomingRef.current = msg;
+          setIncomingRequest(msg);
         } else {
-          console.log('🔴 Driver offline, ignoring request');
+          // Nếu tài xế đang bận hoặc offline, tự động báo từ chối về backend để giải phóng cuốc
+          tripApi.reject(msg.requestId).catch(() => {});
         }
       }
     }, setWsConnected);
+    return () => disconnectWS();
+  }, [user.id, tripStatus]); // Thêm tripStatus vào dependency để re-bind callback khi trạng thái chuyến đổi
 
-    return () => {
-      console.log('Disconnecting WebSocket');
-      disconnectWS();
-    };
-  }, [user.id]); // ← CHỈ user.id, không có isOnline
+  useEffect(() => {
+    if (isOnline && locationReady) {
+      locationIntervalRef.current = setInterval(() => {
+        navigator.geolocation?.getCurrentPosition((pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setLocation(loc);
+          driverApi.updateLocation(loc.lat, loc.lng).catch(() => {});
+        });
+      }, 15000);
+    } else {
+      clearInterval(locationIntervalRef.current);
+    }
+    return () => clearInterval(locationIntervalRef.current);
+  }, [isOnline, locationReady]);
 
-  // ─── Accept ───
+  const handleToggleOnline = async () => {
+    if (statusLoading) return;
+    const next = !isOnline;
+    setStatusLoading(true);
+    try {
+      await driverApi.updateStatus(next, location.lat, location.lng);
+      isOnlineRef.current = next;
+      setIsOnline(next);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Không thể cập nhật trạng thái');
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
   const handleAccept = async () => {
     if (!incomingRequest || actionLoading) return;
     setActionLoading(true);
     try {
       await tripApi.accept(incomingRequest.requestId);
+      
+      // Đồng bộ dữ liệu chuyến đi hiện tại
       setCurrentTrip(incomingRequest);
       setTripStatus('MATCHED');
+      
+      // Cập nhật doanh thu ngắn hạn trên UI
       setEarnings((e) => e + parseInt(incomingRequest.price || 0));
       setTripsToday((t) => t + 1);
+      
+      // Xóa bộ nhớ đệm của request đang chờ
       incomingRef.current = null;
       setIncomingRequest(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Có lỗi xảy ra khi nhận chuyến');
+      alert(err.response?.data?.message || 'Cuốc xe đã được gán cho người khác hoặc hết hạn!');
+      // Nếu lỗi (vận may không mỉm cười), dọn dẹp modal để chờ chuyến tiếp theo từ Scheduler
+      incomingRef.current = null;
+      setIncomingRequest(null);
     } finally {
       setActionLoading(false);
     }
   };
 
-  // ─── Reject ───
   const handleReject = async (reason) => {
-    const req = incomingRequest;
+    // Lấy request hiện tại từ Ref để đảm bảo không bị null hoặc lấy trúng dữ liệu cũ
+    const currentReq = incomingRef.current || incomingRequest;
+    
+    // 1. Xóa trạng thái trên giao diện trước để tránh chặn màn hình
     incomingRef.current = null;
     setIncomingRequest(null);
 
-    if (reason !== 'timeout' && req) {
+    // 2. Bất kể là bấm "Từ chối" hay bị "Timeout", ĐỀU PHẢI báo lên Backend giải phóng tài xế
+    if (currentReq && currentReq.requestId) {
       try {
-        await tripApi.reject(req.requestId);
+        await tripApi.reject(currentReq.requestId);
+        console.log(`Đã giải phóng tài xế khỏi request ${currentReq.requestId} do: ${reason}`);
       } catch (err) {
-        console.error('Reject error:', err);
+        console.error("Lỗi khi gửi lệnh từ chối lên backend:", err);
       }
     }
   };
 
-  // ─── Complete trip ───
-  const completeTrip = () => {
-    setTripStatus('IDLE');
-    setCurrentTrip(null);
+  const handleCompleteTrip = async () => {
+    if (!currentTrip || actionLoading) return;
+    setActionLoading(true);
+    try {
+      await tripApi.complete(currentTrip.tripId);
+      setTripStatus('IDLE');
+      setCurrentTrip(null);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Không thể hoàn thành chuyến');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  return (
-    <div className="h-screen flex flex-col bg-gray-900">
+  const statusMeta = tripStatus === 'MATCHED'
+    ? { label: 'Đang chạy', dot: 'bg-emerald-500', text: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200', desc: 'Đang trên đường đến khách' }
+    : isOnline
+    ? { label: 'Chờ chuyến', dot: 'bg-sky-500 animate-pulse', text: 'text-sky-700', bg: 'bg-sky-50', border: 'border-sky-200', desc: 'Đang tìm chuyến đi gần bạn' }
+    : { label: 'Đang nghỉ', dot: 'bg-gray-300', text: 'text-gray-500', bg: 'bg-stone-50', border: 'border-stone-200', desc: 'Bật online để nhận chuyến' };
 
-      {/* ── Header ── */}
-      <div className="bg-gray-800 px-5 py-3 flex items-center justify-between flex-shrink-0">
+  return (
+    <div className="h-screen flex flex-col overflow-hidden" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", background: '#f7f6f3' }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+        @keyframes modalPop {
+          from { opacity: 0; transform: scale(.88) translateY(16px); }
+          to   { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .panel-scroll::-webkit-scrollbar { width: 4px; }
+        .panel-scroll::-webkit-scrollbar-thumb { background: #e7e5e4; border-radius: 4px; }
+      `}</style>
+
+      {/* ── Topbar ── */}
+      <header className="flex-shrink-0 bg-white border-b border-stone-100 shadow-sm px-5 py-3 flex items-center justify-between z-20">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold text-lg flex-shrink-0">
-            {user.fullName?.charAt(0)?.toUpperCase()}
-          </div>
+          <div className="w-9 h-9 rounded-2xl flex items-center justify-center text-lg"
+            style={{ background: 'linear-gradient(135deg,#fef3c7,#fed7aa)' }}>🛵</div>
           <div>
-            <p className="text-white font-semibold text-sm leading-tight">{user.fullName}</p>
-            <p className="text-gray-400 text-xs">{user.email}</p>
+            <p className="font-black text-gray-900 text-sm leading-tight">
+              Ride<span style={{ color: '#ea580c' }}>Go</span>
+              <span className="ml-2 text-xs font-semibold text-gray-400 bg-stone-100 px-2 py-0.5 rounded-full">Tài xế</span>
+            </p>
+            <p className="text-xs text-gray-400">{user.fullName} · {user.email}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* WS status dot */}
-          <div className="flex items-center gap-1.5">
-            <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-red-400'}`} />
-            <span className="text-xs text-gray-400">{wsConnected ? 'Live' : 'Offline'}</span>
+          <div className="hidden sm:flex items-center gap-1.5 bg-stone-50 border border-stone-200 px-2.5 py-1.5 rounded-full">
+            <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-red-400'}`} />
+            <span className="text-xs font-medium text-gray-500">{wsConnected ? 'Kết nối' : 'Mất kết nối'}</span>
           </div>
 
-          {/* Online toggle */}
           <div className="flex items-center gap-2">
-            <span className={`text-xs font-medium hidden sm:block ${isOnline ? 'text-green-400' : 'text-gray-500'}`}>
+            <span className={`text-xs font-bold hidden sm:block ${isOnline ? 'text-emerald-600' : 'text-gray-400'}`}>
               {isOnline ? 'Online' : 'Offline'}
             </span>
             <button
-              onClick={() => toggleOnline(!isOnline)}
-              className={`w-12 h-6 rounded-full transition-colors duration-200 relative flex-shrink-0 ${isOnline ? 'bg-green-500' : 'bg-gray-600'}`}
+              onClick={handleToggleOnline}
+              disabled={statusLoading}
+              className={`w-12 h-6 rounded-full transition-colors relative flex-shrink-0 disabled:opacity-50 ${isOnline ? 'bg-emerald-500' : 'bg-stone-200'}`}
             >
-              <span
-                className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-transform duration-200 ${isOnline ? 'translate-x-7' : 'translate-x-1'}`}
-              />
+              <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow-sm transition-transform ${isOnline ? 'translate-x-7' : 'translate-x-1'}`} />
             </button>
           </div>
 
-          <button
-            onClick={onLogout}
-            className="text-xs text-gray-400 hover:text-white border border-gray-600 hover:border-gray-400 px-3 py-1.5 rounded-lg transition"
-          >
+          <button onClick={onLogout}
+            className="text-xs font-medium text-gray-500 hover:text-gray-800 border border-stone-200 px-3 py-1.5 rounded-xl transition bg-white">
             Đăng xuất
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* ── Stats bar ── */}
-      <div className="bg-gray-800 border-t border-gray-700 px-5 py-2.5 flex gap-6 flex-shrink-0">
-        <div>
-          <p className="text-xs text-gray-400">Chuyến hôm nay</p>
-          <p className="text-white font-bold text-xl leading-tight">{tripsToday}</p>
-        </div>
-        <div className="border-l border-gray-700 pl-6">
-          <p className="text-xs text-gray-400">Thu nhập</p>
-          <p className="text-orange-400 font-bold text-xl leading-tight">
-            {earnings.toLocaleString('vi-VN')}đ
-          </p>
-        </div>
-        <div className="border-l border-gray-700 pl-6">
-          <p className="text-xs text-gray-400">Trạng thái</p>
-          <p className={`font-bold text-xl leading-tight ${
-            tripStatus === 'MATCHED' ? 'text-green-400'
-            : isOnline ? 'text-blue-400'
-            : 'text-gray-500'
-          }`}>
-            {tripStatus === 'MATCHED' ? '🚗 Đang chạy' : isOnline ? '⏳ Chờ chuyến' : '😴 Nghỉ'}
-          </p>
-        </div>
-      </div>
+      {/* ── Body ── */}
+      <div className="flex flex-1 overflow-hidden">
 
-      {/* ── Map ── */}
-      <div className="flex-1 relative overflow-hidden">
-        <MapContainer
-          center={[location.lat, location.lng]}
-          zoom={15}
-          style={{ height: '100%', width: '100%' }}
-          zoomControl={false}
-        >
-          <TileLayer
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>'
-          />
-          <Marker position={[location.lat, location.lng]} icon={driverIcon}>
+        {/* ════ LEFT PANEL ════ */}
+        <aside className="w-80 flex-shrink-0 flex flex-col bg-white border-r border-stone-100 overflow-y-auto panel-scroll">
+
+          {/* Stats */}
+          <div className="p-4 border-b border-stone-50 grid grid-cols-2 gap-3">
+            <div className="bg-stone-50 border border-stone-100 rounded-2xl p-4">
+              <p className="text-xs text-gray-400 font-medium mb-1">Chuyến hôm nay</p>
+              <p className="font-black text-2xl text-gray-900 leading-tight">{tripsToday}</p>
+            </div>
+            <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4">
+              <p className="text-xs text-amber-600 font-medium mb-1">Thu nhập</p>
+              <p className="font-black text-2xl text-amber-600 leading-tight">
+                {earnings > 0 ? earnings.toLocaleString('vi-VN') : '0'}
+                <span className="text-sm font-semibold">đ</span>
+              </p>
+            </div>
+          </div>
+
+          {/* Status */}
+          <div className="p-4 border-b border-stone-50">
+            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2.5">Trạng thái</p>
+            <div className={`flex items-center gap-3 rounded-2xl p-4 border ${statusMeta.bg} ${statusMeta.border}`}>
+              <div className={`w-3 h-3 rounded-full flex-shrink-0 ${statusMeta.dot}`} />
+              <div>
+                <p className={`font-bold text-sm ${statusMeta.text}`}>{statusMeta.label}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{statusMeta.desc}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Go online button */}
+          {!isOnline && (
+            <div className="p-4 border-b border-stone-50">
+              <button
+                onClick={handleToggleOnline}
+                disabled={statusLoading}
+                className="w-full py-4 rounded-2xl text-white font-black text-sm transition active:scale-95 disabled:opacity-50"
+                style={{ background: 'linear-gradient(135deg,#10b981,#059669)', boxShadow: '0 4px 20px rgba(16,185,129,.3)' }}
+              >
+                {statusLoading ? '⏳ Đang xử lý...' : '🟢 Bật Online nhận chuyến'}
+              </button>
+            </div>
+          )}
+
+          {/* Active trip */}
+          {tripStatus === 'MATCHED' && currentTrip && (
+            <div className="p-4 border-b border-stone-50">
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-7 h-7 rounded-xl bg-emerald-100 flex items-center justify-center text-sm">🚗</div>
+                <p className="font-bold text-gray-900 text-sm">Chuyến đang chạy</p>
+                <div className="ml-auto flex items-center gap-1 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="text-xs font-semibold text-emerald-600">Live</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 mb-4">
+                <div className="flex gap-2.5 items-start bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5">
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0 mt-1" />
+                  <div>
+                    <p className="text-xs font-semibold text-emerald-600 mb-0.5">Điểm đón</p>
+                    <p className="text-xs text-gray-700 leading-relaxed">{currentTrip.pickup}</p>
+                  </div>
+                </div>
+                <div className="flex justify-center"><div className="w-px h-2.5 bg-stone-200" /></div>
+                <div className="flex gap-2.5 items-start bg-rose-50 border border-rose-100 rounded-xl px-3 py-2.5">
+                  <div className="w-2.5 h-2.5 rounded-full bg-rose-500 flex-shrink-0 mt-1" />
+                  <div>
+                    <p className="text-xs font-semibold text-rose-600 mb-0.5">Điểm đến</p>
+                    <p className="text-xs text-gray-700 leading-relaxed">{currentTrip.destination}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between bg-amber-50 border border-amber-100 rounded-2xl p-3.5">
+                <div>
+                  <p className="text-xs text-amber-600 font-medium mb-0.5">Giá chuyến</p>
+                  <p className="font-black text-xl text-amber-600">
+                    {parseInt(currentTrip.price || 0).toLocaleString('vi-VN')}<span className="text-sm font-semibold">đ</span>
+                  </p>
+                </div>
+                <button
+                  onClick={handleCompleteTrip}
+                  disabled={actionLoading}
+                  className="px-4 py-2.5 text-white font-bold rounded-xl text-xs transition active:scale-95 disabled:opacity-50"
+                  style={{ background: 'linear-gradient(135deg,#10b981,#059669)', boxShadow: '0 4px 14px rgba(16,185,129,.35)' }}
+                >
+                  {actionLoading ? '⏳...' : '✓ Hoàn thành'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* GPS position */}
+          <div className="p-4 border-b border-stone-50">
+            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2.5">Vị trí GPS</p>
+            <div className="bg-stone-50 border border-stone-100 rounded-2xl p-3 flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-base flex-shrink-0">📍</div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-gray-600 font-medium truncate">
+                  {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+                </p>
+                <p className="text-xs text-gray-300 mt-0.5">{locationReady ? 'GPS sẵn sàng' : 'Đang lấy vị trí...'}</p>
+              </div>
+              <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${locationReady ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+            </div>
+          </div>
+
+          {/* Tips */}
+          <div className="p-4 flex-1">
+            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Mẹo kiếm tiền</p>
+            <div className="space-y-2.5">
+              {[
+                { icon: '⚡', tip: 'Giờ cao điểm 7–9h và 17–19h có nhiều chuyến nhất' },
+                { icon: '🗺️', tip: 'Di chuyển đến khu vực đông dân cư để nhận chuyến nhanh hơn' },
+                { icon: '⭐', tip: 'Duy trì đánh giá cao để được ưu tiên nhận chuyến' },
+              ].map((t, i) => (
+                <div key={i} className="flex gap-2.5 items-start">
+                  <div className="w-7 h-7 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0 text-sm">{t.icon}</div>
+                  <p className="text-xs text-gray-500 leading-relaxed pt-1">{t.tip}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+
+        {/* ════ RIGHT MAP ════ */}
+<div className="flex-1 relative overflow-hidden">
+  <MapContainer
+    center={[location.lat, location.lng]}
+    zoom={15}
+    style={{ height: '100%', width: '100%' }}
+  >
+    <TileLayer
+      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    />
+    
+    {/* Marker vị trí hiện tại của Tài xế */}
+    <Marker position={[location.lat, location.lng]} icon={driverIcon}>
+      <Popup><div className="text-sm font-semibold">📍 Vị trí của bạn</div></Popup>
+    </Marker>
+
+    {/* HIỂN THỊ ĐIỂM ĐÓN VÀ ĐIỂM TRẢ KHI ĐÃ NHẬN CHUYẾN */}
+    {tripStatus === 'MATCHED' && currentTrip && (
+      <>
+        {/* 1. Điểm đón khách (Màu xanh lá) */}
+        {currentTrip.pickupLat && currentTrip.pickupLng && (
+          <Marker position={[currentTrip.pickupLat, currentTrip.pickupLng]} icon={pickupIcon}>
             <Popup>
-              <div className="text-sm font-semibold">📍 Vị trí của bạn</div>
-              <div className="text-xs text-gray-500">{location.lat.toFixed(4)}, {location.lng.toFixed(4)}</div>
+              <div className="text-xs font-bold text-emerald-600">🟢 Điểm đón khách</div>
+              <div className="text-xs text-gray-500">{currentTrip.pickup}</div>
             </Popup>
           </Marker>
-          {isOnline && (
-            <Circle
-              center={[location.lat, location.lng]}
-              radius={500}
-              pathOptions={{ color: '#22c55e', fillColor: '#22c55e', fillOpacity: 0.08, weight: 1.5 }}
-            />
+        )}
+        
+        {/* 2. BỔ SUNG: Điểm trả khách (Màu đỏ / Cam) */}
+        {currentTrip.destinationLat && currentTrip.destinationLng && (
+          <Marker position={[currentTrip.destinationLat, currentTrip.destinationLng]} icon={destIcon}>
+            <Popup>
+              <div className="text-xs font-bold text-orange-600">🔴 Điểm trả khách (Đến)</div>
+              <div className="text-xs text-gray-500">{currentTrip.destination}</div>
+            </Popup>
+          </Marker>
+        )}
+      </>
+    )}
+  </MapContainer>
+
+          {/* Offline map overlay */}
+          {!isOnline && (
+            <div className="absolute inset-0 bg-white/65 backdrop-blur-sm flex items-center justify-center z-10">
+              <div className="text-center bg-white rounded-3xl p-8 shadow-xl border border-stone-100 max-w-xs">
+                <div className="w-20 h-20 rounded-full bg-stone-50 flex items-center justify-center text-4xl mx-auto mb-4">😴</div>
+                <p className="font-black text-gray-900 text-xl mb-1">Bạn đang offline</p>
+                <p className="text-gray-400 text-sm leading-relaxed">Dùng nút bên trái để bật online và nhận chuyến</p>
+              </div>
+            </div>
           )}
-        </MapContainer>
 
-        {/* ── Offline overlay ── */}
-        {!isOnline && (
-          <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10 backdrop-blur-sm">
-            <div className="text-center bg-gray-900/80 rounded-2xl p-8 shadow-2xl border border-gray-700">
-              <div className="text-5xl mb-4">😴</div>
-              <p className="text-white text-xl font-bold mb-1">Bạn đang offline</p>
-              <p className="text-gray-400 text-sm mb-5">Bật online để bắt đầu nhận chuyến</p>
-              <button
-                onClick={() => toggleOnline(true)}
-                className="px-8 py-3 bg-green-500 hover:bg-green-400 active:scale-95 text-white font-bold rounded-xl transition-all shadow-lg shadow-green-900"
-              >
-                🟢 Bật Online
-              </button>
+          {/* Online pill */}
+          {isOnline && tripStatus === 'IDLE' && (
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg z-10 flex items-center gap-2 pointer-events-none"
+              style={{ background: 'linear-gradient(135deg,#f59e0b,#ea580c)' }}>
+              <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
+              Đang chờ chuyến mới...
+            </div>
+          )}
+
+          {/* WS badge */}
+          <div className="absolute bottom-5 right-5 bg-white/90 backdrop-blur-sm rounded-xl px-3 py-2 border border-stone-100 shadow z-10 pointer-events-none">
+            <div className="flex items-center gap-2">
+              <div className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-red-400'}`} />
+              <span className="text-xs font-semibold text-gray-600">{wsConnected ? 'WebSocket Live' : 'Mất kết nối'}</span>
             </div>
           </div>
-        )}
-
-        {/* ── Current trip card (bottom) ── */}
-        {tripStatus === 'MATCHED' && currentTrip && (
-          <div className="absolute bottom-4 left-4 right-4 bg-white rounded-2xl shadow-2xl p-4 z-10 border border-gray-100">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="text-lg">🚗</span>
-              <p className="font-bold text-gray-800">Đang thực hiện chuyến</p>
-            </div>
-            <div className="space-y-2 mb-4">
-              <div className="flex gap-2 items-start">
-                <span className="mt-0.5 flex-shrink-0">🟢</span>
-                <span className="text-sm text-gray-600 line-clamp-1">{currentTrip.pickup}</span>
-              </div>
-              <div className="flex gap-2 items-start">
-                <span className="mt-0.5 flex-shrink-0">🔴</span>
-                <span className="text-sm text-gray-600 line-clamp-1">{currentTrip.destination}</span>
-              </div>
-            </div>
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-xs text-gray-400">Giá chuyến</p>
-                <p className="text-orange-500 font-bold text-lg">
-                  {parseInt(currentTrip.price || 0).toLocaleString('vi-VN')}đ
-                </p>
-              </div>
-              <button
-                onClick={completeTrip}
-                className="px-5 py-2.5 bg-green-500 hover:bg-green-600 active:scale-95 text-white font-semibold rounded-xl text-sm transition-all shadow-md"
-              >
-                ✓ Hoàn thành
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ── Online indicator ── */}
-        {isOnline && tripStatus === 'IDLE' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-green-500 text-white text-xs font-semibold px-4 py-1.5 rounded-full shadow-md z-10 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
-            Đang chờ chuyến...
-          </div>
-        )}
+        </div>
       </div>
 
-      {/* ── Incoming request modal ── */}
+      {/* Modal */}
       {incomingRequest && (
-        <RideRequestModal
-          request={incomingRequest}
-          onAccept={handleAccept}
-          onReject={handleReject}
-        />
+        <RideRequestModal request={incomingRequest} onAccept={handleAccept} onReject={handleReject} />
       )}
     </div>
   );

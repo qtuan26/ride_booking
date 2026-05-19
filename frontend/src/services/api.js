@@ -20,6 +20,24 @@ export const tripApi = {
   book: (data) => api.post('/api/trips/book', data),
   accept: (requestId) => api.post(`/api/trips/requests/${requestId}/accept`),
   reject: (requestId) => api.post(`/api/trips/requests/${requestId}/reject`),
+  complete: (tripId) => api.post(`/api/trips/${tripId}/complete`),
+};
+
+export const driverApi = {
+  // Bật/tắt online + cập nhật vị trí
+  updateStatus: (isOnline, lat, lng) =>
+    api.patch('/api/drivers/status', { isOnline, lat, lng }),
+
+  // Cập nhật vị trí realtime
+  updateLocation: (lat, lng) =>
+    api.patch('/api/drivers/location', { lat, lng }),
+};
+export const chatApi = {
+  send: (tripId, content) =>
+    api.post('/api/chat/send', { tripId, content }),
+
+  getHistory: (tripId) =>
+    api.get(`/api/chat/${tripId}/history`),
 };
 
 // Nominatim geocoding (OpenStreetMap)
@@ -46,7 +64,7 @@ export const routeApi = {
     const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`;
     const res = await fetch(url);
     const data = await res.json();
-    if (data.routes && data.routes[0]) {
+    if (data.routes?.[0]) {
       return {
         coordinates: data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]),
         distanceKm: (data.routes[0].distance / 1000).toFixed(1),

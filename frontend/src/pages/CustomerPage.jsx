@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { tripApi, geocodeApi, routeApi } from '../services/api';
 import { connectWS, disconnectWS } from '../services/ws';
 
-// Custom marker icons
+// ── Icons ──
 const pickupIcon = new L.Icon({
   iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
   iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34],
@@ -17,65 +17,104 @@ const destIcon = new L.Icon({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
   shadowSize: [41, 41],
 });
+const driverIcon = new L.Icon({
+  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+  iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34],
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+  shadowSize: [41, 41],
+});
 
-// Component nhận click trên map
-function MapClickHandler({ mode, onPickup, onDestination }) {
+// ── Map click handler ──
+function MapClickHandler({ mode, onPickup, onDestination, disabled }) {
   useMapEvents({
     click: async (e) => {
+      if (disabled) return;
       const { lat, lng } = e.latlng;
-      const result = await geocodeApi.reverse(lat, lng);
-      const address = result.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-      if (mode === 'pickup') onPickup({ lat, lng, address });
-      else onDestination({ lat, lng, address });
+      try {
+        const result = await geocodeApi.reverse(lat, lng);
+        const address = result.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        if (mode === 'pickup') onPickup({ lat, lng, address });
+        else onDestination({ lat, lng, address });
+      } catch {
+        const address = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        if (mode === 'pickup') onPickup({ lat, lng, address });
+        else onDestination({ lat, lng, address });
+      }
     },
   });
   return null;
 }
 
-// Autocomplete địa chỉ
-function AddressSearch({ placeholder, value, onSelect, icon }) {
+// ── Address search with autocomplete ──
+function AddressSearch({ placeholder, value, onSelect, icon, disabled }) {
   const [query, setQuery] = useState(value || '');
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
   const timer = useRef(null);
+  const wrapperRef = useRef(null);
+
+  // Đồng bộ value từ ngoài vào (khi dùng GPS)
+  useEffect(() => {
+    if (value && value !== query) setQuery(value);
+  }, [value]);
+
+  // Đóng dropdown khi click ngoài
+  useEffect(() => {
+    const handler = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   const search = useCallback((q) => {
     clearTimeout(timer.current);
-    if (q.length < 3) { setResults([]); return; }
+    if (q.length < 3) { setResults([]); setOpen(false); return; }
+    setSearching(true);
     timer.current = setTimeout(async () => {
-      const data = await geocodeApi.search(q);
-      setResults(data.slice(0, 5));
-      setOpen(true);
+      try {
+        const data = await geocodeApi.search(q);
+        setResults(data.slice(0, 5));
+        setOpen(true);
+      } catch {}
+      finally { setSearching(false); }
     }, 400);
   }, []);
 
   return (
-    <div className="relative">
-      <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden">
-        <span className="px-3 text-lg">{icon}</span>
+    <div className="relative" ref={wrapperRef}>
+      <div className={`flex items-center border rounded-xl overflow-hidden transition
+        ${disabled ? 'bg-gray-50 border-gray-100' : 'border-gray-200 bg-white'}`}>
+        <span className="px-3 text-lg flex-shrink-0">{icon}</span>
         <input
           type="text"
           value={query}
           placeholder={placeholder}
+          disabled={disabled}
           onChange={(e) => { setQuery(e.target.value); search(e.target.value); }}
           onFocus={() => results.length > 0 && setOpen(true)}
-          className="flex-1 py-3 pr-3 focus:outline-none text-sm"
+          className="flex-1 py-3 pr-3 focus:outline-none text-sm bg-transparent disabled:text-gray-400"
         />
+        {searching && <span className="pr-3 text-xs text-gray-400">⏳</span>}
+        {query && !disabled && (
+          <button onClick={() => { setQuery(''); setResults([]); setOpen(false); onSelect(null); }}
+            className="pr-3 text-gray-300 hover:text-gray-500 text-lg leading-none">×</button>
+        )}
       </div>
       {open && results.length > 0 && (
-        <div className="absolute z-50 w-full bg-white border border-gray-200 rounded-xl shadow-lg mt-1 max-h-48 overflow-y-auto">
+        <div className="absolute z-[500] w-full bg-white border border-gray-200 rounded-xl shadow-xl mt-1 max-h-52 overflow-y-auto">
           {results.map((r, i) => (
-            <button
-              key={i}
-              className="w-full text-left px-4 py-2.5 text-xs text-gray-700 hover:bg-orange-50 border-b border-gray-100 last:border-0"
+            <button key={i}
+              className="w-full text-left px-4 py-2.5 text-xs text-gray-700 hover:bg-orange-50 border-b border-gray-100 last:border-0 flex gap-2 items-start"
               onClick={() => {
                 const loc = { lat: parseFloat(r.lat), lng: parseFloat(r.lon), address: r.display_name };
                 setQuery(r.display_name);
                 setOpen(false);
                 onSelect(loc);
-              }}
-            >
-              📍 {r.display_name}
+              }}>
+              <span className="flex-shrink-0 mt-0.5">📍</span>
+              <span className="line-clamp-2">{r.display_name}</span>
             </button>
           ))}
         </div>
@@ -84,27 +123,34 @@ function AddressSearch({ placeholder, value, onSelect, icon }) {
   );
 }
 
+// ── Status config ──
 const STATUS_CONFIG = {
-  IDLE: { color: 'bg-gray-100 text-gray-600', icon: '🗺️', text: 'Click vào bản đồ để chọn điểm đón & điểm đến' },
-  SEARCHING: { color: 'bg-blue-50 text-blue-700', icon: '🔍', text: 'Đang tìm tài xế gần nhất...' },
-  MATCHED: { color: 'bg-green-50 text-green-700', icon: '✅', text: 'Tìm được tài xế! Đang đến đón bạn.' },
-  CANCELLED: { color: 'bg-red-50 text-red-600', icon: '❌', text: 'Không tìm được tài xế. Vui lòng thử lại.' },
+  IDLE:      { color: 'bg-gray-100 text-gray-600',   icon: '🗺️', text: 'Click vào bản đồ hoặc tìm kiếm để chọn điểm đón & đến' },
+  SEARCHING: { color: 'bg-blue-50 text-blue-700',    icon: '🔍', text: 'Đang tìm tài xế gần nhất...' },
+  MATCHED:   { color: 'bg-green-50 text-green-700',  icon: '✅', text: 'Tài xế đã nhận chuyến! Đang đến đón bạn.' },
+  CANCELLED: { color: 'bg-red-50 text-red-600',      icon: '❌', text: 'Không tìm được tài xế. Vui lòng thử lại.' },
+  COMPLETED: { color: 'bg-purple-50 text-purple-600',icon: '🎉', text: 'Chuyến đã hoàn thành. Cảm ơn bạn!' },
 };
 
+// ── Main ──
 export default function CustomerPage({ user, onLogout }) {
-  const [mapMode, setMapMode] = useState('pickup'); // 'pickup' | 'destination'
-  const [pickup, setPickup] = useState(null);
+  const [mapMode, setMapMode]         = useState('pickup');
+  const [pickup, setPickup]           = useState(null);
   const [destination, setDestination] = useState(null);
-  const [route, setRoute] = useState(null);
-  const [routeInfo, setRouteInfo] = useState(null);
+  const [route, setRoute]             = useState(null);
+  const [routeInfo, setRouteInfo]     = useState(null);
   const [vehicleType, setVehicleType] = useState('BIKE');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [status, setStatus] = useState('IDLE');
-  const [tripId, setTripId] = useState(null);
-  const [driverInfo, setDriverInfo] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus]           = useState('IDLE');
+  const [tripId, setTripId]           = useState(null);
+  const [driverInfo, setDriverInfo]   = useState(null);
+  const [etaInfo, setEtaInfo]         = useState(null);   // { etaMinutes, driverDistanceKm, driverLat, driverLng }
+  const [loading, setLoading]         = useState(false);
+  const [gettingLocation, setGettingLocation] = useState(false);
 
-  // Fetch route khi có cả pickup và destination
+  const isBooked = ['SEARCHING', 'MATCHED'].includes(status);
+
+  // ── OSRM route ──
   useEffect(() => {
     if (pickup && destination) {
       routeApi.getRoute(pickup, destination).then((r) => {
@@ -113,55 +159,110 @@ export default function CustomerPage({ user, onLogout }) {
           setRouteInfo({ distanceKm: r.distanceKm, durationMinutes: r.durationMinutes });
         }
       });
+    } else {
+      setRoute(null);
+      setRouteInfo(null);
     }
   }, [pickup, destination]);
 
-  // WebSocket
+  // ── WebSocket ──
   useEffect(() => {
     connectWS(user.id, user.role, (msg) => {
+      console.log('📨 WS customer:', msg);
       if (msg.type === 'MATCHED') {
         setStatus('MATCHED');
         setDriverInfo({ driverId: msg.driverId, rating: msg.rating });
+        setEtaInfo({
+          etaMinutes: msg.etaMinutes,
+          driverDistanceKm: msg.driverDistanceKm,
+          driverLat: msg.driverLat,
+          driverLng: msg.driverLng,
+        });
       } else if (msg.type === 'CANCELLED') {
         setStatus('CANCELLED');
+        setEtaInfo(null);
+      } else if (msg.type === 'COMPLETED') {
+        setStatus('COMPLETED');
+        setEtaInfo(null);
       }
     });
     return () => disconnectWS();
   }, [user.id]);
 
-  const calcPrice = () => {
-    if (!routeInfo) return 0;
-    const base = vehicleType === 'BIKE' ? 10000 : 15000;
-    return Math.round(parseFloat(routeInfo.distanceKm) * base / 1000) * 1000;
+  // ── Dùng vị trí hiện tại ──
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) { alert('Trình duyệt không hỗ trợ GPS'); return; }
+    setGettingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude: lat, longitude: lng } = pos.coords;
+        try {
+          const result = await geocodeApi.reverse(lat, lng);
+          const address = result.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          setPickup({ lat, lng, address });
+          setMapMode('destination');
+        } catch {
+          setPickup({ lat, lng, address: `${lat.toFixed(4)}, ${lng.toFixed(4)}` });
+          setMapMode('destination');
+        } finally {
+          setGettingLocation(false);
+        }
+      },
+      () => {
+        alert('Không thể lấy vị trí. Hãy cho phép truy cập GPS trong trình duyệt.');
+        setGettingLocation(false);
+      },
+      { timeout: 10000 }
+    );
   };
 
+  // ── Tính giá ──
+  const calcPrice = () => {
+    if (!routeInfo) return 0;
+    const ratePerKm = vehicleType === 'BIKE' ? 10000 : 15000;
+    return Math.round(parseFloat(routeInfo.distanceKm) * ratePerKm / 1000) * 1000;
+  };
+
+  // ── Đặt chuyến ──
   const handleBook = async () => {
-    if (!pickup || !destination) return;
+    if (!pickup || !destination || loading) return;
+
+    // Guard frontend: không cho đặt khi đang có chuyến
+    if (isBooked) {
+      alert('Bạn đang có chuyến chưa hoàn thành!');
+      return;
+    }
+
     setLoading(true);
     try {
       const price = calcPrice();
       const res = await tripApi.book({
-        pickupLng: pickup.lng,
-        pickupLat: pickup.lat,
-        pickupAddress: pickup.address,
-        destinationLng: destination.lng,
-        destinationLat: destination.lat,
+        pickupLng:          pickup.lng,
+        pickupLat:          pickup.lat,
+        pickupAddress:      pickup.address,
+        destinationLng:     destination.lng,
+        destinationLat:     destination.lat,
         destinationAddress: destination.address,
         vehicleType,
         paymentMethod,
-        distanceKm: parseFloat(routeInfo?.distanceKm || 0),
+        distanceKm:      parseFloat(routeInfo?.distanceKm || 0),
         durationMinutes: parseInt(routeInfo?.durationMinutes || 0),
         price,
       });
-      setTripId(res.data.data.tripId);
+
+      // Hỗ trợ cả res.data.result và res.data.data
+      const payload = res.data.data;
+      setTripId(payload.tripId);
       setStatus('SEARCHING');
     } catch (err) {
-      alert(err.response?.data?.message || 'Đặt chuyến thất bại');
+      const msg = err.response?.data?.message || 'Đặt chuyến thất bại';
+      alert(msg);
     } finally {
       setLoading(false);
     }
   };
 
+  // ── Reset ──
   const resetBooking = () => {
     setStatus('IDLE');
     setPickup(null);
@@ -169,6 +270,7 @@ export default function CustomerPage({ user, onLogout }) {
     setRoute(null);
     setRouteInfo(null);
     setDriverInfo(null);
+    setEtaInfo(null);
     setTripId(null);
     setMapMode('pickup');
   };
@@ -178,8 +280,9 @@ export default function CustomerPage({ user, onLogout }) {
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow-sm px-6 py-3 flex items-center justify-between z-10">
+
+      {/* ── Header ── */}
+      <div className="bg-white shadow-sm px-6 py-3 flex items-center justify-between z-10 flex-shrink-0">
         <div className="flex items-center gap-2">
           <span className="text-2xl">🛵</span>
           <span className="font-bold text-gray-800 text-lg">RideBooking</span>
@@ -189,56 +292,72 @@ export default function CustomerPage({ user, onLogout }) {
             <p className="text-sm font-semibold text-gray-800">{user.fullName}</p>
             <p className="text-xs text-gray-400">{user.email}</p>
           </div>
-          <button onClick={onLogout} className="text-xs text-red-400 hover:text-red-600 border border-red-200 px-3 py-1.5 rounded-lg">
+          <button onClick={onLogout}
+            className="text-xs text-red-400 hover:text-red-600 border border-red-200 px-3 py-1.5 rounded-lg transition">
             Đăng xuất
           </button>
         </div>
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* Left panel */}
+
+        {/* ── Left panel ── */}
         <div className="w-96 bg-white shadow-md z-10 flex flex-col overflow-y-auto p-5 gap-4">
           <h2 className="font-bold text-gray-700 text-base">Đặt chuyến</h2>
 
-          {/* Mode selector */}
-          <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
-            <button
-              onClick={() => setMapMode('pickup')}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${mapMode === 'pickup' ? 'bg-white shadow text-green-600' : 'text-gray-500'}`}
-            >
-              🟢 Điểm đón
-            </button>
-            <button
-              onClick={() => setMapMode('destination')}
-              className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${mapMode === 'destination' ? 'bg-white shadow text-red-500' : 'text-gray-500'}`}
-            >
-              🔴 Điểm đến
-            </button>
-          </div>
+          {/* Mode selector — ẩn khi đang book */}
+          {!isBooked && (
+            <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
+              {[['pickup', '🟢', 'Điểm đón'], ['destination', '🔴', 'Điểm đến']].map(([m, ic, label]) => (
+                <button key={m} onClick={() => setMapMode(m)}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition
+                    ${mapMode === m ? 'bg-white shadow text-gray-800' : 'text-gray-500'}`}>
+                  {ic} {label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {/* Address search */}
+          {/* Nút GPS */}
+          {!isBooked && (
+            <button
+              onClick={handleUseCurrentLocation}
+              disabled={gettingLocation}
+              className="w-full py-2.5 border-2 border-dashed border-orange-300 rounded-xl text-sm text-orange-500
+                hover:bg-orange-50 transition flex items-center justify-center gap-2 disabled:opacity-50">
+              {gettingLocation
+                ? <><span className="animate-spin">⏳</span> Đang lấy vị trí...</>
+                : <><span>📍</span> Dùng vị trí hiện tại làm điểm đón</>}
+            </button>
+          )}
+
+          {/* Address inputs */}
           <AddressSearch
             placeholder="Tìm điểm đón..."
             value={pickup?.address}
             icon="🟢"
-            onSelect={(loc) => { setPickup(loc); setMapMode('destination'); }}
+            disabled={isBooked}
+            onSelect={(loc) => { setPickup(loc); if (loc) setMapMode('destination'); }}
           />
           <AddressSearch
             placeholder="Tìm điểm đến..."
             value={destination?.address}
             icon="🔴"
+            disabled={isBooked}
             onSelect={(loc) => setDestination(loc)}
           />
 
-          {/* Selected addresses */}
+          {/* Selected address chips */}
           {pickup && (
-            <div className="bg-green-50 rounded-xl p-3 text-xs text-green-700">
-              <span className="font-semibold">Đón:</span> {pickup.address.slice(0, 80)}...
+            <div className="bg-green-50 rounded-xl p-3 text-xs text-green-700 flex gap-2">
+              <span className="flex-shrink-0 font-semibold">🟢 Đón:</span>
+              <span className="line-clamp-2">{pickup.address}</span>
             </div>
           )}
           {destination && (
-            <div className="bg-red-50 rounded-xl p-3 text-xs text-red-600">
-              <span className="font-semibold">Đến:</span> {destination.address.slice(0, 80)}...
+            <div className="bg-red-50 rounded-xl p-3 text-xs text-red-600 flex gap-2">
+              <span className="flex-shrink-0 font-semibold">🔴 Đến:</span>
+              <span className="line-clamp-2">{destination.address}</span>
             </div>
           )}
 
@@ -256,37 +375,37 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Vehicle type */}
-          <div>
-            <p className="text-xs font-semibold text-gray-500 mb-2">Loại xe</p>
-            <div className="flex gap-2">
-              {[['BIKE', '🛵', 'Xe máy'], ['CAR', '🚗', 'Ô tô']].map(([v, icon, label]) => (
-                <button
-                  key={v}
-                  onClick={() => setVehicleType(v)}
-                  className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition ${vehicleType === v ? 'border-orange-400 bg-orange-50 text-orange-600' : 'border-gray-200 text-gray-600'}`}
-                >
-                  {icon} {label}
-                </button>
-              ))}
+          {/* Vehicle type — ẩn khi đang book */}
+          {!isBooked && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 mb-2">Loại xe</p>
+              <div className="flex gap-2">
+                {[['BIKE', '🛵', 'Xe máy'], ['CAR', '🚗', 'Ô tô']].map(([v, ic, label]) => (
+                  <button key={v} onClick={() => setVehicleType(v)}
+                    className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition
+                      ${vehicleType === v ? 'border-orange-400 bg-orange-50 text-orange-600' : 'border-gray-200 text-gray-600'}`}>
+                    {ic} {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Payment method */}
-          <div>
-            <p className="text-xs font-semibold text-gray-500 mb-2">Thanh toán</p>
-            <div className="flex gap-2">
-              {[['CASH', '💵', 'Tiền mặt'], ['CARD', '💳', 'Thẻ']].map(([v, icon, label]) => (
-                <button
-                  key={v}
-                  onClick={() => setPaymentMethod(v)}
-                  className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition ${paymentMethod === v ? 'border-orange-400 bg-orange-50 text-orange-600' : 'border-gray-200 text-gray-600'}`}
-                >
-                  {icon} {label}
-                </button>
-              ))}
+          {/* Payment method — ẩn khi đang book */}
+          {!isBooked && (
+            <div>
+              <p className="text-xs font-semibold text-gray-500 mb-2">Thanh toán</p>
+              <div className="flex gap-2">
+                {[['CASH', '💵', 'Tiền mặt'], ['CARD', '💳', 'Thẻ']].map(([v, ic, label]) => (
+                  <button key={v} onClick={() => setPaymentMethod(v)}
+                    className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition
+                      ${paymentMethod === v ? 'border-orange-400 bg-orange-50 text-orange-600' : 'border-gray-200 text-gray-600'}`}>
+                    {ic} {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Price */}
           {price > 0 && (
@@ -298,46 +417,81 @@ export default function CustomerPage({ user, onLogout }) {
             </div>
           )}
 
-          {/* Status */}
+          {/* Status badge */}
           <div className={`rounded-xl p-3 text-sm flex items-center gap-2 ${statusCfg.color}`}>
-            <span className="text-lg">{statusCfg.icon}</span>
+            <span className="text-lg flex-shrink-0">{statusCfg.icon}</span>
             <span>{statusCfg.text}</span>
           </div>
 
-          {/* Driver info khi matched */}
-          {driverInfo && status === 'MATCHED' && (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-              <p className="font-semibold text-green-700 mb-1">🧑‍💼 Tài xế đã nhận chuyến</p>
-              <p className="text-sm text-gray-600">ID: {driverInfo.driverId?.slice(-8)}</p>
-              <p className="text-sm text-gray-600">⭐ {driverInfo.rating}</p>
+          {/* ETA khi MATCHED */}
+          {status === 'MATCHED' && etaInfo?.etaMinutes != null && (
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 space-y-2">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">🚗 Tài xế đang đến</p>
+              <div className="flex justify-between items-center">
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-blue-600">{etaInfo.etaMinutes}</p>
+                  <p className="text-xs text-gray-400">phút nữa</p>
+                </div>
+                <div className="w-px h-10 bg-blue-200" />
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-blue-600">{etaInfo.driverDistanceKm}</p>
+                  <p className="text-xs text-gray-400">km</p>
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Buttons */}
-          <div className="flex gap-3 mt-auto">
-            {(status === 'IDLE' || status === 'CANCELLED') && (
+          {/* Driver info khi MATCHED */}
+          {status === 'MATCHED' && driverInfo && (
+            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+              <p className="font-semibold text-green-700 mb-2">🧑‍💼 Thông tin tài xế</p>
+              <div className="flex justify-between text-sm text-gray-600">
+                <span>ID: ...{driverInfo.driverId?.slice(-8)}</span>
+                <span>⭐ {driverInfo.rating}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Trip ID */}
+          {tripId && status !== 'IDLE' && (
+            <div className="text-xs text-gray-400 text-center">
+              Mã chuyến: <span className="font-mono">{tripId.slice(-12)}</span>
+            </div>
+          )}
+
+          {/* ── Buttons ── */}
+          <div className="flex gap-3 mt-auto pt-2">
+            {(status === 'IDLE' || status === 'CANCELLED' || status === 'COMPLETED') && (
               <button
                 onClick={handleBook}
                 disabled={!pickup || !destination || loading}
-                className="flex-1 py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
-              >
+                className="flex-1 py-3.5 bg-orange-500 hover:bg-orange-600 active:scale-95
+                  text-white font-bold rounded-xl transition disabled:opacity-40 disabled:cursor-not-allowed">
                 {loading ? '⏳ Đang đặt...' : '🛵 Đặt chuyến'}
               </button>
             )}
-            {status === 'SEARCHING' && (
-              <button onClick={resetBooking} className="flex-1 py-3.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-xl transition">
-                Huỷ tìm kiếm
+            {(status === 'CANCELLED' || status === 'COMPLETED') && (
+              <button onClick={resetBooking}
+                className="px-4 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition">
+                Mới
               </button>
             )}
-            {(status === 'MATCHED' || status === 'CANCELLED') && (
-              <button onClick={resetBooking} className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold rounded-xl transition">
+            {status === 'SEARCHING' && (
+              <button onClick={resetBooking}
+                className="flex-1 py-3.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-xl transition">
+                ✕ Huỷ tìm kiếm
+              </button>
+            )}
+            {status === 'MATCHED' && (
+              <button onClick={resetBooking}
+                className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold rounded-xl transition text-sm">
                 Đặt chuyến mới
               </button>
             )}
           </div>
         </div>
 
-        {/* Map */}
+        {/* ── Map ── */}
         <div className="flex-1 relative">
           <MapContainer
             center={[10.7769, 106.7009]}
@@ -350,34 +504,63 @@ export default function CustomerPage({ user, onLogout }) {
             />
             <MapClickHandler
               mode={mapMode}
+              disabled={isBooked}
               onPickup={(loc) => { setPickup(loc); setMapMode('destination'); }}
               onDestination={setDestination}
             />
+
             {pickup && (
               <Marker position={[pickup.lat, pickup.lng]} icon={pickupIcon}>
-                <Popup>📍 Điểm đón<br />{pickup.address}</Popup>
+                <Popup><b>🟢 Điểm đón</b><br /><span className="text-xs">{pickup.address}</span></Popup>
               </Marker>
             )}
             {destination && (
               <Marker position={[destination.lat, destination.lng]} icon={destIcon}>
-                <Popup>🏁 Điểm đến<br />{destination.address}</Popup>
+                <Popup><b>🔴 Điểm đến</b><br /><span className="text-xs">{destination.address}</span></Popup>
+              </Marker>
+            )}
+            {/* Vị trí tài xế khi MATCHED */}
+            {status === 'MATCHED' && etaInfo?.driverLat && (
+              <Marker position={[etaInfo.driverLat, etaInfo.driverLng]} icon={driverIcon}>
+                <Popup>
+                  <b>🚗 Tài xế</b><br />
+                  <span className="text-xs">Đến trong ~{etaInfo.etaMinutes} phút</span>
+                </Popup>
               </Marker>
             )}
             {route && <Polyline positions={route} color="#f97316" weight={4} opacity={0.8} />}
           </MapContainer>
 
           {/* Map hint */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur px-4 py-2 rounded-full text-sm text-gray-600 shadow-md pointer-events-none z-10">
-            {mapMode === 'pickup' ? '🟢 Click chọn điểm đón' : '🔴 Click chọn điểm đến'}
-          </div>
+          {!isBooked && (
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur
+              px-4 py-2 rounded-full text-sm text-gray-600 shadow-md pointer-events-none z-10">
+              {mapMode === 'pickup' ? '🟢 Click chọn điểm đón' : '🔴 Click chọn điểm đến'}
+            </div>
+          )}
 
-          {/* Searching spinner overlay */}
+          {/* Searching overlay */}
           {status === 'SEARCHING' && (
             <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-20">
               <div className="bg-white rounded-2xl p-6 text-center shadow-2xl">
                 <div className="text-4xl mb-3 animate-bounce">🛵</div>
                 <p className="font-semibold text-gray-800">Đang tìm tài xế...</p>
                 <p className="text-xs text-gray-400 mt-1">Vui lòng chờ trong giây lát</p>
+              </div>
+            </div>
+          )}
+
+          {/* Completed overlay */}
+          {status === 'COMPLETED' && (
+            <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-20">
+              <div className="bg-white rounded-2xl p-8 text-center shadow-2xl">
+                <div className="text-5xl mb-3">🎉</div>
+                <p className="font-bold text-gray-800 text-lg">Chuyến hoàn thành!</p>
+                <p className="text-xs text-gray-400 mt-1 mb-4">Cảm ơn bạn đã sử dụng dịch vụ</p>
+                <button onClick={resetBooking}
+                  className="px-6 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl transition">
+                  Đặt chuyến mới
+                </button>
               </div>
             </div>
           )}
