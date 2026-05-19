@@ -100,3 +100,26 @@ export const disconnectWS = () => {
     stompClient = null;
   }
 };
+export const sendWebRTCSignal = (payload) => {
+  if (!stompClient?.connected) {
+    console.warn('WS chưa kết nối, không thể gửi WebRTC signal');
+    return;
+  }
+  stompClient.publish({
+    destination: '/app/webrtc.signal',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const subscribeWebRTC = (userId, onSignal) => {
+  if (!stompClient?.connected) {
+    console.warn('WS chưa kết nối, không subscribe WebRTC được');
+    return null;
+  }
+  const topic = `/topic/webrtc/${userId}`;
+  console.log('SUBSCRIBE WebRTC:', topic);
+  return stompClient.subscribe(topic, (msg) => {
+    try { onSignal(JSON.parse(msg.body)); }
+    catch (e) { console.error('WebRTC parse error:', e); }
+  });
+};

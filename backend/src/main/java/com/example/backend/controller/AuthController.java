@@ -1,9 +1,6 @@
 package com.example.backend.controller;
 
-import com.example.backend.dto.request.ApiResource;
-import com.example.backend.dto.request.AuthRequest;
-import com.example.backend.dto.request.RefreshTokenRequest;
-import com.example.backend.dto.request.UserRequest;
+import com.example.backend.dto.request.*;
 import com.example.backend.dto.response.AuthResponse;
 import com.example.backend.dto.response.RefreshTokenResponse;
 import com.example.backend.dto.response.UserResponse;
@@ -51,6 +48,11 @@ public class AuthController {
             @RequestHeader("Authorization") String bearer) {
         String userId = jwtUtils.getUserIdFromToken(bearer.substring(7));
         UserResponse response = authenticationService.getMe(userId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+    @PostMapping("/google")
+    public ApiResource<AuthResponse> loginWithGoogle(@RequestBody GoogleAuthRequest request) {
+        AuthResponse response = authenticationService.loginWithGoogle(request);
         return ApiResource.ok(response, "SUCCESS");
     }
 }

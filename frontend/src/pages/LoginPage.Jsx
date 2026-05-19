@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useGoogleLogin } from '@react-oauth/google'; // GOOGLE ADDED
 import { authApi } from '../services/api';
 
 export default function LoginPage({ onLogin }) {
@@ -7,6 +8,27 @@ export default function LoginPage({ onLogin }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
+
+  // ── GOOGLE ADDED ──
+  const handleGoogleLogin = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setLoading(true);
+      setError('');
+      try {
+        const res = await authApi.googleLogin(tokenResponse.access_token);
+        const { token, refreshToken, user } = res.data.data;
+        if (!token) throw new Error('Không tìm thấy token');
+        sessionStorage.setItem('token', token);
+        sessionStorage.setItem('refreshToken', refreshToken);
+        onLogin(user);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Đăng nhập Google thất bại');
+      } finally {
+        setLoading(false);
+      }
+    },
+    onError: () => setError('Đăng nhập Google bị huỷ hoặc thất bại'),
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -111,6 +133,16 @@ export default function LoginPage({ onLogin }) {
           from { transform: translate(0, 0); }
           to { transform: translate(30px, -20px); }
         }
+        .btn-google {
+          background: rgba(255,255,255,0.05);
+          border: 1px solid rgba(255,255,255,0.1);
+          transition: all 0.25s ease;
+        }
+        .btn-google:hover:not(:disabled) {
+          background: rgba(255,255,255,0.09);
+          border-color: rgba(255,255,255,0.18);
+          transform: translateY(-1px);
+        }
       `}</style>
 
       {/* Left Panel – Visual */}
@@ -123,7 +155,6 @@ export default function LoginPage({ onLogin }) {
         {/* Map grid dots */}
         <div className="absolute inset-0 flex items-center justify-center opacity-30">
           <svg width="600" height="500" viewBox="0 0 600 500">
-            {/* Simulated city road network */}
             <g stroke="rgba(255,140,0,0.2)" strokeWidth="1.5" fill="none">
               <path d="M50,250 L180,200 L300,250 L420,180 L550,220" />
               <path d="M100,100 L200,180 L300,250 L350,350 L280,430" />
@@ -132,12 +163,10 @@ export default function LoginPage({ onLogin }) {
               <path d="M200,50 L220,120 L300,250 L310,350" />
               <path d="M400,440 L380,350 L420,180 L460,100" />
             </g>
-            {/* Route highlight */}
             <path d="M100,100 L200,180 L300,250 L420,180"
               stroke="rgba(255,140,0,0.7)" strokeWidth="2.5" fill="none"
               strokeDasharray="8 4"
             />
-            {/* Dots */}
             {[[100,100],[200,180],[300,250],[420,180]].map(([x,y], i) => (
               <circle key={i} cx={x} cy={y} r="6" fill="#ff8c00" opacity="0.8"
                 className="route-dot" style={{ animationDelay: `${i*0.4}s` }} />
@@ -220,6 +249,40 @@ export default function LoginPage({ onLogin }) {
                 : 'Nhập thông tin để tiếp tục hành trình'}
             </p>
           </div>
+
+          {/* ── GOOGLE ADDED: Google button ở đầu form ── */}
+          {!isRegister && (
+            <button
+              type="button"
+              onClick={() => handleGoogleLogin()}
+              disabled={loading}
+              className="btn-google w-full py-3.5 rounded-xl text-white/80 text-sm font-medium flex items-center justify-center gap-3 mb-5 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? (
+                <svg className="animate-spin w-4 h-4 text-white/50" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeOpacity="0.3" />
+                  <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg width="18" height="18" viewBox="0 0 24 24">
+                  <path fill="#EA4335" d="M5.26 9.77A7.26 7.26 0 0 1 12 4.75c1.77 0 3.35.64 4.59 1.69l3.42-3.42A12 12 0 0 0 12 0C7.45 0 3.53 2.7 1.38 6.63l3.88 3.14Z"/>
+                  <path fill="#34A853" d="M16.04 18.01A7.26 7.26 0 0 1 12 19.25c-2.95 0-5.49-1.76-6.74-4.32l-3.88 3.14C3.53 21.3 7.45 24 12 24c3.17 0 6.1-1.16 8.33-3.07l-4.29-2.92Z"/>
+                  <path fill="#4A90D9" d="M20.33 20.93A11.95 11.95 0 0 0 24 12c0-.83-.09-1.63-.25-2.4H12v4.8h6.88a5.86 5.86 0 0 1-2.55 3.69l4.0 2.84Z"/>
+                  <path fill="#FBBC05" d="M5.26 14.23A7.2 7.2 0 0 1 4.75 12c0-.78.13-1.53.37-2.23L1.38 6.63A11.96 11.96 0 0 0 0 12c0 1.92.45 3.73 1.26 5.37l4-3.14Z"/>
+                </svg>
+              )}
+              Tiếp tục với Google
+            </button>
+          )}
+
+          {/* Divider */}
+          {!isRegister && (
+            <div className="flex items-center gap-4 mb-5">
+              <div className="flex-1 h-px bg-white/5" />
+              <span className="text-white/20 text-xs">hoặc đăng nhập bằng email</span>
+              <div className="flex-1 h-px bg-white/5" />
+            </div>
+          )}
 
           {/* Form */}
           <div className="space-y-4">
@@ -326,22 +389,30 @@ export default function LoginPage({ onLogin }) {
               ) : isRegister ? 'Tạo tài khoản →' : 'Đăng nhập →'}
             </button>
 
-            {/* Divider */}
-            <div className="flex items-center gap-4">
-              <div className="flex-1 h-px bg-white/5" />
-              <span className="text-white/20 text-xs">hoặc</span>
-              <div className="flex-1 h-px bg-white/5" />
-            </div>
-
-            {/* Social login */}
-            <div className="grid grid-cols-2 gap-3">
-              {[['🇬', 'Google'], ['📘', 'Facebook']].map(([icon, name]) => (
-                <button key={name} type="button"
-                  className="flex items-center justify-center gap-2 py-3 rounded-xl border border-white/8 bg-white/3 hover:bg-white/6 text-white/50 hover:text-white/80 text-xs font-medium transition">
-                  {icon} {name}
+            {/* Google button cho trang đăng ký */}
+            {isRegister && (
+              <>
+                <div className="flex items-center gap-4">
+                  <div className="flex-1 h-px bg-white/5" />
+                  <span className="text-white/20 text-xs">hoặc</span>
+                  <div className="flex-1 h-px bg-white/5" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleGoogleLogin()}
+                  disabled={loading}
+                  className="btn-google w-full py-3.5 rounded-xl text-white/80 text-sm font-medium flex items-center justify-center gap-3 disabled:opacity-50"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24">
+                    <path fill="#EA4335" d="M5.26 9.77A7.26 7.26 0 0 1 12 4.75c1.77 0 3.35.64 4.59 1.69l3.42-3.42A12 12 0 0 0 12 0C7.45 0 3.53 2.7 1.38 6.63l3.88 3.14Z"/>
+                    <path fill="#34A853" d="M16.04 18.01A7.26 7.26 0 0 1 12 19.25c-2.95 0-5.49-1.76-6.74-4.32l-3.88 3.14C3.53 21.3 7.45 24 12 24c3.17 0 6.1-1.16 8.33-3.07l-4.29-2.92Z"/>
+                    <path fill="#4A90D9" d="M20.33 20.93A11.95 11.95 0 0 0 24 12c0-.83-.09-1.63-.25-2.4H12v4.8h6.88a5.86 5.86 0 0 1-2.55 3.69l4.0 2.84Z"/>
+                    <path fill="#FBBC05" d="M5.26 14.23A7.2 7.2 0 0 1 4.75 12c0-.78.13-1.53.37-2.23L1.38 6.63A11.96 11.96 0 0 0 0 12c0 1.92.45 3.73 1.26 5.37l4-3.14Z"/>
+                  </svg>
+                  Đăng ký với Google
                 </button>
-              ))}
-            </div>
+              </>
+            )}
           </div>
 
           {/* Footer */}

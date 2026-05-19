@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import CustomerPage from './pages/CustomerPage';
-import DriverPage from './pages/DriverPage_2';
+import DriverPage from './pages/DriverPage';
 import LoginPage from './pages/LoginPage';
 import LandingPage from './pages/LandingPage';
 import { authApi } from './services/api';

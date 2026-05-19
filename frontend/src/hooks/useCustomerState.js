@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { tripApi, geocodeApi, routeApi } from '../services/api';
 import { connectWS, disconnectWS } from '../services/ws';
+import useWebRTC from './useWebRTC';
 
 export default function useCustomerState(user) {
   const [mapMode, setMapMode]         = useState('pickup');
@@ -20,8 +21,14 @@ export default function useCustomerState(user) {
   // Chat
   const [chatOpen, setChatOpen]       = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const webrtc = useWebRTC({
+    currentUserId: user.id,
+    targetUserId:  driverInfo?.driverId ?? null,
+    tripId,
+  });
 
   const isBooked = ['SEARCHING', 'MATCHED'].includes(status);
+  
 
   // ── Restore session ──
   useEffect(() => {
@@ -204,5 +211,6 @@ export default function useCustomerState(user) {
     // actions
     handleBook, handleCancel, resetState,
     handleUseCurrentLocation,
+    webrtc,
   };
 }

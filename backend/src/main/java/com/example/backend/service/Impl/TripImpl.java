@@ -201,6 +201,7 @@ public class TripImpl implements TripService {
                 .tripId(trip.getId())
                 .status(TripStatus.MATCHED.name())
                 .message("Tài xế đã nhận chuyến!")
+                .customerId(trip.getCustomerId())
                 .etaMinutes(eta.minutes)
                 .driverDistanceKm(eta.distanceKm)
                 .driver(TripResponse.DriverInfo.builder()
@@ -438,6 +439,7 @@ public class TripImpl implements TripService {
         payload.put("type", "NEW_RIDE_REQUEST");
         payload.put("requestId", requestId);
         payload.put("tripId", trip.getId());
+        payload.put("customerId", trip.getCustomerId());
         payload.put("pickup", trip.getPickup().getAddress());
         payload.put("destination", trip.getDestination().getAddress());
         payload.put("price", trip.getPrice());

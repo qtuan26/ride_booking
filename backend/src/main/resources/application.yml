@@ -15,6 +15,12 @@ spring:
     multipart:
       max-file-size: 10MB
 
+google:
+  client-id: 532151078101-93knm0cr5573pth0inptqfnuvo0k2gun.apps.googleusercontent.com
+
+
+
+
 jwt:
   signerKey: "uHw5HSm+5/sMK4F+2F9FX3cSp/BNRA3npjYlENMX9eZKp7Q2uhDazgL3mgF/0q/S"
   expirationAccessToken: 5

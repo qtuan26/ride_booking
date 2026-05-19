@@ -1,6 +1,7 @@
 package com.example.backend.service;
 
 import com.example.backend.dto.request.AuthRequest;
+import com.example.backend.dto.request.GoogleAuthRequest;
 import com.example.backend.dto.request.RefreshTokenRequest;
 import com.example.backend.dto.request.UserRequest;
 import com.example.backend.dto.response.AuthResponse;
@@ -16,4 +17,5 @@ public interface AuthenticationService {
     void logout(String token);
     RefreshTokenResponse refreshToken(RefreshTokenRequest token);
     UserResponse getMe(String userId);
+    AuthResponse loginWithGoogle(GoogleAuthRequest request);
 }

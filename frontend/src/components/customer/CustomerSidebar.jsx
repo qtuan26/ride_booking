@@ -22,6 +22,7 @@ export default function CustomerSidebar({
   unreadCount, setUnreadCount,
   handleBook, handleCancel, resetState,
   handleUseCurrentLocation,
+  webrtc,
 }) {
   const statusCfg = STATUS_CONFIG[status] || STATUS_CONFIG.IDLE;
 
@@ -174,19 +175,50 @@ export default function CustomerSidebar({
         </div>
       )}
 
-      {/* Chat button */}
+      {/* MATCHED actions: Chat + Call */}
       {status === 'MATCHED' && tripId && (
-        <button
-          onClick={() => { setChatOpen(true); setUnreadCount(0); }}
-          className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2">
-          <span className="text-base">💬</span>
-          Chat với tài xế
-          {unreadCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
+        <>
+          {/* Chat */}
+          <button
+            onClick={() => { setChatOpen(true); setUnreadCount(0); }}
+            className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-semibold rounded-xl transition flex items-center justify-center gap-2">
+            <span className="text-base">💬</span>
+            Chat với tài xế
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {/* Call — chỉ hiện nút khi idle */}
+          {webrtc?.callState === 'idle' && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => webrtc.startCall('voice')}
+                className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 active:scale-95 text-white font-semibold rounded-xl transition text-sm flex items-center justify-center gap-1.5">
+                📞 Gọi thoại
+              </button>
+              <button
+                onClick={() => webrtc.startCall('video')}
+                className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 active:scale-95 text-white font-semibold rounded-xl transition text-sm flex items-center justify-center gap-1.5">
+                📹 Video
+              </button>
+            </div>
           )}
-        </button>
+
+          {/* Badge trạng thái khi đang trong cuộc gọi */}
+          {webrtc?.callState && webrtc.callState !== 'idle' && (
+            <div className="flex items-center justify-center gap-2 py-2.5 bg-green-50 border border-green-200 rounded-xl">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+              <span className="text-sm font-semibold text-green-700">
+                {webrtc.callState === 'calling'   && '⏳ Đang gọi...'}
+                {webrtc.callState === 'receiving' && '📞 Có cuộc gọi đến'}
+                {webrtc.callState === 'connected' && `🟢 ${webrtc.callDuration}`}
+              </span>
+            </div>
+          )}
+        </>
       )}
 
       {/* Trip ID */}
@@ -221,7 +253,7 @@ export default function CustomerSidebar({
         {status === 'MATCHED' && (
           <button onClick={handleCancel}
             className="flex-1 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-semibold rounded-xl transition text-sm">
-            Đặt chuyến mới
+            Hủy chuyến
           </button>
         )}
       </div>

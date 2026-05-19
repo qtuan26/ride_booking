@@ -55,7 +55,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(request ->
                         request.requestMatchers(HttpMethod.GET,PUBLIC_ENDPOINTS_GET).permitAll()
                                 .requestMatchers(HttpMethod.POST,PUBLIC_ENDPOINTS_POST).permitAll()
-                                .requestMatchers("/ws/**").permitAll()
+                                .requestMatchers("/ws/**", "/app/**", "/topic/**").permitAll()
 
 
 //                                .requestMatchers(HttpMethod.PATCH,"/api/user/**").permitAll()

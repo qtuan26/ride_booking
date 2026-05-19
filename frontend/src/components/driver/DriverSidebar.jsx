@@ -1,3 +1,5 @@
+import CallPanel from "../call/CallPanel";
+
 export default function DriverSidebar({
   isOnline, statusLoading, onToggleOnline,
   tripStatus, currentTrip, actionLoading,
@@ -5,6 +7,7 @@ export default function DriverSidebar({
   location, locationReady,
   chatOpen, unreadCount, setChatOpen, setUnreadCount,
   onCompleteTrip,
+  webrtc,
 }) {
   const statusMeta = tripStatus === 'MATCHED'
     ? { label: 'Đang chạy',  dot: 'bg-emerald-500',            text: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200', desc: 'Đang trên đường đến khách' }
@@ -101,6 +104,16 @@ export default function DriverSidebar({
           </div>
 
           {/* Chat button */}
+          {/* <button
+            onClick={() => { setChatOpen(true); setUnreadCount(0); }}
+            className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-bold rounded-2xl transition text-sm flex items-center justify-center gap-2">
+            <span>💬</span> Chat với hành khách
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button> */}
           <button
             onClick={() => { setChatOpen(true); setUnreadCount(0); }}
             className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-bold rounded-2xl transition text-sm flex items-center justify-center gap-2">
@@ -111,6 +124,28 @@ export default function DriverSidebar({
               </span>
             )}
           </button>
+
+          {/* Call buttons — thêm mới, chỉ hiện khi MATCHED */}
+          {webrtc && (
+            <CallPanel
+              callState={webrtc.callState}
+              callType={webrtc.callType}
+              callDuration={webrtc.callDuration}
+              isMuted={webrtc.isMuted}
+              isVideoOff={webrtc.isVideoOff}
+              incomingCall={webrtc.incomingCall}
+              localVideoRef={webrtc.localVideoRef}
+              remoteVideoRef={webrtc.remoteVideoRef}
+              targetName="Hành khách"
+              onStartVoice={() => webrtc.startCall('voice')}
+              onStartVideo={() => webrtc.startCall('video')}
+              onAnswer={webrtc.answerCall}
+              onReject={webrtc.rejectCall}
+              onHangup={webrtc.endCall}
+              onToggleMute={webrtc.toggleMute}
+              onToggleCam={webrtc.toggleCam}
+            />
+          )}
         </div>
       )}
 

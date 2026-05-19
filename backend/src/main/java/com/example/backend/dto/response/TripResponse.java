@@ -8,6 +8,7 @@ public class TripResponse {
     private String tripId;
     private String status;
     private String message;
+    private String customerId;
     private DriverInfo driver; // null when still SEARCHING
     private String pickup;
     private String destination;

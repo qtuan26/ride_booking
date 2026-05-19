@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { tripApi, driverApi } from '../services/api';
 import { connectWS, disconnectWS } from '../services/ws';
+import useWebRTC from './useWebRTC';
 
 export default function useDriverState(user) {
   const [isOnline, setIsOnline]           = useState(null);
@@ -20,6 +21,13 @@ export default function useDriverState(user) {
   const [chatOpen, setChatOpen]     = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [chatTripId, setChatTripId] = useState(null);
+  const [currentCustomerId, setCurrentCustomerId] = useState(null);
+
+  const webrtc = useWebRTC({
+    currentUserId: user.id,
+    targetUserId:  currentCustomerId, // ← dùng state thay vì null
+    tripId:        currentTrip?.tripId ?? null,
+  });
 
   const isOnlineRef      = useRef(false);
   const incomingRef      = useRef(null);
@@ -93,6 +101,7 @@ export default function useDriverState(user) {
         setChatOpen(false);
         setChatTripId(null);
         setUnreadCount(0);
+        setCurrentCustomerId(null);
         alert('⚠️ Khách đã hủy chuyến!');
       }
     }, setWsConnected);
@@ -161,6 +170,7 @@ export default function useDriverState(user) {
     try {
       await tripApi.accept(incomingRequest.requestId);
       setCurrentTrip(incomingRequest);
+      setCurrentCustomerId(incomingRequest.customerId ?? null);
       setTripStatus('MATCHED');
       tripStatusRef.current = 'MATCHED';
       setEarnings(e => e + parseInt(incomingRequest.price || 0));
@@ -203,6 +213,7 @@ export default function useDriverState(user) {
       setChatOpen(false);
       setChatTripId(null);
       setUnreadCount(0);
+      setCurrentCustomerId(null);
     } catch (err) {
       alert(err.response?.data?.message || 'Không thể hoàn thành chuyến');
     } finally {
@@ -222,5 +233,6 @@ export default function useDriverState(user) {
     setChatOpen, setUnreadCount,
     // actions
     handleToggleOnline, handleAccept, handleReject, handleCompleteTrip,
+    webrtc,
   };
 }
