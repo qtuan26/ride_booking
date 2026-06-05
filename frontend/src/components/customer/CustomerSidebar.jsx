@@ -1,4 +1,6 @@
 import AddressSearch from './AddressSearch';
+import DriverProfileModal from './DriverProfileModal';
+import { useState } from 'react';
 
 const STATUS_CONFIG = {
   IDLE:      { color: 'bg-gray-100 text-gray-600',    icon: '🗺️', text: 'Click vào bản đồ hoặc tìm kiếm để chọn điểm đón & đến' },
@@ -25,6 +27,7 @@ export default function CustomerSidebar({
   webrtc,
 }) {
   const statusCfg = STATUS_CONFIG[status] || STATUS_CONFIG.IDLE;
+  const [showDriverProfile, setShowDriverProfile] = useState(false);
 
   return (
     <div className="w-96 bg-white shadow-md z-10 flex flex-col overflow-y-auto p-5 gap-4">
@@ -164,15 +167,34 @@ export default function CustomerSidebar({
         </div>
       )}
 
-      {/* Driver info */}
+      {/* Driver info — bấm để xem chi tiết */}
       {status === 'MATCHED' && driverInfo && (
-        <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-          <p className="font-semibold text-green-700 mb-2">🧑‍💼 Thông tin tài xế</p>
-          <div className="flex justify-between text-sm text-gray-600">
-            <span>ID: ...{driverInfo.driverId?.slice(-8)}</span>
-            <span>⭐ {driverInfo.rating}</span>
-          </div>
-        </div>
+        <>
+          <button
+            onClick={() => setShowDriverProfile(true)}
+            className="w-full bg-green-50 border border-green-200 hover:border-green-400
+              hover:bg-green-100 active:scale-[0.98] rounded-xl p-4 transition text-left group">
+            <div className="flex items-center justify-between">
+              <p className="font-semibold text-green-700 text-sm">🧑‍💼 Thông tin tài xế</p>
+              <span className="text-xs text-green-500 group-hover:translate-x-0.5 transition">
+                Xem chi tiết →
+              </span>
+            </div>
+            <div className="flex justify-between text-sm text-gray-600 mt-2">
+              <span className="font-mono text-xs text-gray-400">
+                ...{driverInfo.driverId?.slice(-8)}
+              </span>
+              <span>⭐ {driverInfo.rating}</span>
+            </div>
+          </button>
+
+          {showDriverProfile && (
+            <DriverProfileModal
+              driverId={driverInfo.driverId}
+              onClose={() => setShowDriverProfile(false)}
+            />
+          )}
+        </>
       )}
 
       {/* MATCHED actions: Chat + Call */}
@@ -191,17 +213,21 @@ export default function CustomerSidebar({
             )}
           </button>
 
-          {/* Call — chỉ hiện nút khi idle */}
+          {/* Call buttons — chỉ hiện khi idle */}
           {webrtc?.callState === 'idle' && (
             <div className="flex gap-2">
               <button
                 onClick={() => webrtc.startCall('voice')}
-                className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 active:scale-95 text-white font-semibold rounded-xl transition text-sm flex items-center justify-center gap-1.5">
+                className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 active:scale-95
+                  text-white font-semibold rounded-xl transition text-sm
+                  flex items-center justify-center gap-1.5">
                 📞 Gọi thoại
               </button>
               <button
                 onClick={() => webrtc.startCall('video')}
-                className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 active:scale-95 text-white font-semibold rounded-xl transition text-sm flex items-center justify-center gap-1.5">
+                className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 active:scale-95
+                  text-white font-semibold rounded-xl transition text-sm
+                  flex items-center justify-center gap-1.5">
                 📹 Video
               </button>
             </div>
@@ -209,7 +235,8 @@ export default function CustomerSidebar({
 
           {/* Badge trạng thái khi đang trong cuộc gọi */}
           {webrtc?.callState && webrtc.callState !== 'idle' && (
-            <div className="flex items-center justify-center gap-2 py-2.5 bg-green-50 border border-green-200 rounded-xl">
+            <div className="flex items-center justify-center gap-2 py-2.5
+              bg-green-50 border border-green-200 rounded-xl">
               <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
               <span className="text-sm font-semibold text-green-700">
                 {webrtc.callState === 'calling'   && '⏳ Đang gọi...'}

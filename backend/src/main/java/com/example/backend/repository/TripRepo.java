@@ -18,4 +18,5 @@ public interface TripRepo extends MongoRepository<Trip, String> {
 
     List<Trip> findByCustomerIdAndStatus(String customerId, String status);
     List<Trip> findByStatusOrderByCreatedAtAsc(String status);
+    List<Trip> findByDriverIdAndStatusOrderByCreatedAtDesc(String driverId, String status);
 }

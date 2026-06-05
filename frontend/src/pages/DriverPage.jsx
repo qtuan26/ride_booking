@@ -4,6 +4,7 @@ import DriverSidebar from '../components/driver/DriverSidebar';
 import DriverMap from '../components/driver/DriverMap';
 import RideRequestModal from '../components/driver/RideRequestModal';
 import ChatPanel from './ChatPanel';
+import CallPanel from '../components/call/CallPanel';  // ← thêm
 
 export default function DriverPage({ user, onLogout }) {
   const state = useDriverState(user);
@@ -47,7 +48,7 @@ export default function DriverPage({ user, onLogout }) {
           setChatOpen={state.setChatOpen}
           setUnreadCount={state.setUnreadCount}
           onCompleteTrip={state.handleCompleteTrip}
-          webrtc={state.webrtc} 
+          webrtc={state.webrtc}
         />
 
         <DriverMap
@@ -60,6 +61,7 @@ export default function DriverPage({ user, onLogout }) {
         />
       </div>
 
+      {/* Ride request modal */}
       {state.incomingRequest && (
         <RideRequestModal
           request={state.incomingRequest}
@@ -68,6 +70,7 @@ export default function DriverPage({ user, onLogout }) {
         />
       )}
 
+      {/* Chat panel */}
       <ChatPanel
         tripId={state.chatTripId}
         currentUserId={user.id}
@@ -75,6 +78,28 @@ export default function DriverPage({ user, onLogout }) {
         onClose={() => state.setChatOpen(false)}
         onUnread={() => state.setUnreadCount(n => n + 1)}
       />
+
+      {/* CallPanel full-screen — hiện khi calling / connected / receiving */}
+      {state.webrtc && ['calling', 'connected', 'receiving'].includes(state.webrtc.callState) && (
+        <CallPanel
+          callState={state.webrtc.callState}
+          callType={state.webrtc.callType}
+          callDuration={state.webrtc.callDuration}
+          isMuted={state.webrtc.isMuted}
+          isVideoOff={state.webrtc.isVideoOff}
+          incomingCall={state.webrtc.incomingCall}
+          localVideoRef={state.webrtc.localVideoRef}
+          remoteVideoRef={state.webrtc.remoteVideoRef}
+          targetName="Hành khách"
+          onStartVoice={() => state.webrtc.startCall('voice')}
+          onStartVideo={() => state.webrtc.startCall('video')}
+          onAnswer={state.webrtc.answerCall}
+          onReject={state.webrtc.rejectCall}
+          onHangup={state.webrtc.endCall}
+          onToggleMute={state.webrtc.toggleMute}
+          onToggleCam={state.webrtc.toggleCam}
+        />
+      )}
     </div>
   );
 }

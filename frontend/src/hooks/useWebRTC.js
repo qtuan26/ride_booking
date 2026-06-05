@@ -8,7 +8,6 @@ import { sendWebRTCSignal, subscribeWebRTC } from '../services/ws';
 
 export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
   const [callState, setCallState]       = useState('idle');
-  // 'idle' | 'calling' | 'receiving' | 'connected'
   const [callType, setCallType]         = useState('voice');
   const [isMuted, setIsMuted]           = useState(false);
   const [isVideoOff, setIsVideoOff]     = useState(false);
@@ -20,7 +19,7 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
   const timerRef       = useRef(null);
   const wsSubRef       = useRef(null);
 
-  // Dùng ref để tránh stale closure — không cần re-subscribe WS
+  // Dùng ref để tránh stale closure
   const targetUserIdRef = useRef(targetUserId);
   const tripIdRef       = useRef(tripId);
   const callStateRef    = useRef('idle');
@@ -28,10 +27,51 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
   useEffect(() => { targetUserIdRef.current = targetUserId; }, [targetUserId]);
   useEffect(() => { tripIdRef.current = tripId; }, [tripId]);
 
-  // ── Dọn dẹp nội bộ (không gửi signal) ──
+  // ── Helpers gán stream vào video element ──────────────────────────────────
+  // Dùng callback ref pattern: gán ngay khi DOM element mount
+  // Tránh race condition: stream sẵn sàng trước khi ref được assign
+  const pendingLocalStream  = useRef(null);
+  const pendingRemoteStream = useRef(null);
+
+  const setLocalVideoRef = useCallback((el) => {
+    localVideoRef.current = el;
+    if (el && pendingLocalStream.current) {
+      el.srcObject = pendingLocalStream.current;
+      pendingLocalStream.current = null;
+    }
+  }, []);
+
+  const setRemoteVideoRef = useCallback((el) => {
+    remoteVideoRef.current = el;
+    if (el && pendingRemoteStream.current) {
+      el.srcObject = pendingRemoteStream.current;
+      pendingRemoteStream.current = null;
+    }
+  }, []);
+
+  // Helper gán stream — nếu ref chưa mount thì lưu vào pending
+  const attachLocalStream = useCallback((stream) => {
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = stream;
+    } else {
+      pendingLocalStream.current = stream;
+    }
+  }, []);
+
+  const attachRemoteStream = useCallback((stream) => {
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = stream;
+    } else {
+      pendingRemoteStream.current = stream;
+    }
+  }, []);
+
+  // ── Cleanup nội bộ ────────────────────────────────────────────────────────
   const cleanupCall = useCallback(() => {
     cleanup();
     clearInterval(timerRef.current);
+    pendingLocalStream.current  = null;
+    pendingRemoteStream.current = null;
     callStateRef.current = 'idle';
     setCallState('idle');
     setCallDuration(0);
@@ -41,7 +81,7 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     window.__pendingOffer = null;
   }, []);
 
-  // ── Bắt đầu đếm giờ ──
+  // ── Timer ─────────────────────────────────────────────────────────────────
   const startTimer = useCallback(() => {
     setCallDuration(0);
     clearInterval(timerRef.current);
@@ -50,21 +90,17 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     }, 1000);
   }, []);
 
-  // ── Xử lý signal từ WS ──
-  // Dùng ref để lưu handler mới nhất, tránh re-subscribe liên tục
+  // ── Xử lý signal từ WS ───────────────────────────────────────────────────
   const handleSignalRef = useRef(null);
   handleSignalRef.current = async (signal) => {
-    console.log('📡 WebRTC signal nhận:', signal.type);
+    console.log('📡 WebRTC signal:', signal.type);
 
     switch (signal.type) {
       case 'CALL_OFFER':
-        // Bỏ qua nếu đang trong cuộc gọi khác
         if (callStateRef.current !== 'idle') {
           sendWebRTCSignal({
-            type: 'CALL_BUSY',
-            tripId: signal.tripId,
-            fromUserId: currentUserId,
-            targetUserId: signal.fromUserId,
+            type: 'CALL_BUSY', tripId: signal.tripId,
+            fromUserId: currentUserId, targetUserId: signal.fromUserId,
           });
           return;
         }
@@ -105,58 +141,52 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     }
   };
 
-  // ── Subscribe WebRTC — chỉ 1 lần khi mount ──
+  // ── Subscribe WebRTC một lần ──────────────────────────────────────────────
   useEffect(() => {
     if (!currentUserId) return;
-
-    // Dùng wrapper function trỏ vào ref để luôn gọi handler mới nhất
     const stableHandler = (signal) => handleSignalRef.current(signal);
-
-    // Delay nhỏ để đảm bảo WS đã connect
     const timer = setTimeout(() => {
       wsSubRef.current = subscribeWebRTC(currentUserId, stableHandler);
     }, 500);
-
     return () => {
       clearTimeout(timer);
       wsSubRef.current?.unsubscribe();
       cleanupCall();
     };
-  }, [currentUserId]); // chỉ depend currentUserId
+  }, [currentUserId]);
 
-  // ── Gọi đi ──
+  // ── Gọi đi ───────────────────────────────────────────────────────────────
   const startCall = useCallback(async (type = 'voice') => {
     const tuid = targetUserIdRef.current;
     const tid  = tripIdRef.current;
-
     if (!tuid) { alert('Chưa có thông tin đối phương'); return; }
     if (callStateRef.current !== 'idle') return;
 
+    // Set state trước để CallPanel mount và tạo ref
     callStateRef.current = 'calling';
     setCallType(type);
-    setCallState('calling');
+    setCallState('calling');  // ← mount CallPanel ngay, ref sẵn sàng
+
+    // Delay nhỏ để React render CallPanel và gán ref trước khi gán stream
+    await new Promise(r => setTimeout(r, 50));
 
     try {
       const stream = await getLocalStream(type);
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+      attachLocalStream(stream);  // ← dùng helper thay vì gán trực tiếp
 
       createPeerConnection(
         (candidate) => sendWebRTCSignal({
           type: 'ICE_CANDIDATE', tripId: tid,
           fromUserId: currentUserId, targetUserId: tuid, candidate,
         }),
-        (remoteStream) => {
-          if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
-        },
+        (remoteStream) => attachRemoteStream(remoteStream),
         (state) => {
-          console.log('PeerConnection state:', state);
           if (state === 'disconnected' || state === 'failed') cleanupCall();
         }
       );
 
       addLocalStream(stream);
       const offer = await createOffer();
-
       sendWebRTCSignal({
         type: 'CALL_OFFER', tripId: tid,
         fromUserId: currentUserId, targetUserId: tuid,
@@ -170,26 +200,30 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
         alert('⚠️ Cần cấp quyền Microphone' + (type === 'video' ? ' và Camera' : ''));
       }
     }
-  }, [currentUserId, cleanupCall]);
+  }, [currentUserId, cleanupCall, attachLocalStream, attachRemoteStream]);
 
-  // ── Nghe máy ──
+  // ── Nghe máy ─────────────────────────────────────────────────────────────
   const answerCall = useCallback(async () => {
     const ic  = incomingCall;
     const tid = tripIdRef.current;
     if (!ic) return;
 
+    // Set connected trước để CallPanel mount video elements
+    callStateRef.current = 'connected';
+    setCallState('connected');
+
+    await new Promise(r => setTimeout(r, 50));
+
     try {
       const stream = await getLocalStream(callType);
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+      attachLocalStream(stream);
 
       createPeerConnection(
         (candidate) => sendWebRTCSignal({
           type: 'ICE_CANDIDATE', tripId: tid,
           fromUserId: currentUserId, targetUserId: ic.callerId, candidate,
         }),
-        (remoteStream) => {
-          if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
-        },
+        (remoteStream) => attachRemoteStream(remoteStream),
         (state) => {
           if (state === 'disconnected' || state === 'failed') cleanupCall();
         }
@@ -204,8 +238,6 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
         fromUserId: currentUserId, targetUserId: ic.callerId, sdp: answer,
       });
 
-      callStateRef.current = 'connected';
-      setCallState('connected');
       setIncomingCall(null);
       startTimer();
 
@@ -213,9 +245,10 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
       console.error('answerCall error:', err);
       rejectCall();
     }
-  }, [currentUserId, callType, incomingCall, cleanupCall, startTimer]);
+  }, [currentUserId, callType, incomingCall, cleanupCall,
+      startTimer, attachLocalStream, attachRemoteStream]);
 
-  // ── Từ chối ──
+  // ── Từ chối ───────────────────────────────────────────────────────────────
   const rejectCall = useCallback(() => {
     const ic  = incomingCall;
     const tid = tripIdRef.current;
@@ -227,7 +260,7 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     cleanupCall();
   }, [currentUserId, incomingCall, cleanupCall]);
 
-  // ── Kết thúc ──
+  // ── Kết thúc ─────────────────────────────────────────────────────────────
   const endCall = useCallback(() => {
     const tuid = targetUserIdRef.current;
     const tid  = tripIdRef.current;
@@ -240,15 +273,14 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     cleanupCall();
   }, [currentUserId, cleanupCall]);
 
-  // ── Toggle mic ──
+  // ── Toggle mic / cam ──────────────────────────────────────────────────────
   const toggleMute = useCallback(() => {
     setIsMuted(prev => {
-      toggleAudio(prev); // prev=true đang muted → bật lại audio
+      toggleAudio(prev);
       return !prev;
     });
   }, []);
 
-  // ── Toggle camera ──
   const toggleCam = useCallback(() => {
     setIsVideoOff(prev => {
       toggleVideo(prev);
@@ -267,7 +299,9 @@ export default function useWebRTC({ currentUserId, targetUserId, tripId }) {
     isMuted, isVideoOff,
     callDuration: formatDuration(callDuration),
     incomingCall,
-    localVideoRef, remoteVideoRef,
+    // Dùng callback ref thay vì ref object để fix race condition
+    localVideoRef:  { current: localVideoRef.current, ref: setLocalVideoRef },
+    remoteVideoRef: { current: remoteVideoRef.current, ref: setRemoteVideoRef },
     startCall, answerCall, rejectCall, endCall,
     toggleMute, toggleCam,
   };

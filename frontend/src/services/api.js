@@ -25,6 +25,7 @@ export const tripApi = {
   complete: (tripId) => api.post(`/api/trips/${tripId}/complete`),
   cancel:    (tripId)    => api.post(`/api/trips/${tripId}/cancel`),
   getActive: ()          => api.get('/api/trips/active'),
+  getHistory: () => api.get('/api/trips/history'),
 };
 
 export const driverApi = {
@@ -36,6 +37,7 @@ export const driverApi = {
   updateLocation: (lat, lng) =>
     api.patch('/api/drivers/location', { lat, lng }),
   getMe: () => api.get('/api/drivers/me'),
+  getProfile: (driverId) => api.get(`/api/drivers/${driverId}/profile`),
 };
 export const chatApi = {
   send: (tripId, content) =>

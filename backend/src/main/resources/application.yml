@@ -1,6 +1,24 @@
 spring:
   application:
     name: Ride_Booking
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 3          # thử tối đa 3 lần rồi chuyển sang DLQ
+          initial-interval: 1000   # chờ 1s giữa các lần retry
+          multiplier: 2            # exponential backoff
+          max-interval: 10000      # tối đa 10s
+        default-requeue-rejected: false  # không re-queue khi hết retry
+  amqp:
+    deserialization:
+      trust:
+        all: true
   data:
     mongodb:
       uri: mongodb+srv://root:12345@cluster0.qvd5uyp.mongodb.net/ride_booking?retryWrites=true&w=majority&appName=Cluster0

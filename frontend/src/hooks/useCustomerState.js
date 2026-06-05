@@ -21,6 +21,7 @@ export default function useCustomerState(user) {
   // Chat
   const [chatOpen, setChatOpen]       = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+
   const webrtc = useWebRTC({
     currentUserId: user.id,
     targetUserId:  driverInfo?.driverId ?? null,
@@ -28,9 +29,8 @@ export default function useCustomerState(user) {
   });
 
   const isBooked = ['SEARCHING', 'MATCHED'].includes(status);
-  
 
-  // ── Restore session ──
+  // ── Restore session ──────────────────────────────────────────────────────
   useEffect(() => {
     tripApi.getActive()
       .then(res => {
@@ -58,7 +58,7 @@ export default function useCustomerState(user) {
       .catch(() => {});
   }, []);
 
-  // ── Fetch route khi pickup/destination/vehicleType thay đổi ──
+  // ── Fetch route khi pickup/destination/vehicleType thay đổi ─────────────
   useEffect(() => {
     if (pickup?.lat && destination?.lat) {
       routeApi.getRoute(pickup, destination, vehicleType).then(r => {
@@ -73,31 +73,53 @@ export default function useCustomerState(user) {
     }
   }, [pickup, destination, vehicleType]);
 
-  // ── WebSocket ──
+  // ── WebSocket ────────────────────────────────────────────────────────────
   useEffect(() => {
     connectWS(user.id, user.role, (msg) => {
       console.log('📨 WS customer:', msg);
-      if (msg.type === 'MATCHED') {
-        setStatus('MATCHED');
-        setDriverInfo({ driverId: msg.driverId, rating: msg.rating });
-        setEtaInfo({
-          etaMinutes:       msg.etaMinutes,
-          driverDistanceKm: msg.driverDistanceKm,
-          driverLat:        msg.driverLat,
-          driverLng:        msg.driverLng,
-        });
-      } else if (msg.type === 'CANCELLED') {
-        setStatus('CANCELLED');
-        setEtaInfo(null);
-      } else if (msg.type === 'COMPLETED') {
-        setStatus('COMPLETED');
-        setEtaInfo(null);
+
+      switch (msg.type) {
+
+        case 'MATCHED':
+          setStatus('MATCHED');
+          setDriverInfo({ driverId: msg.driverId, rating: msg.rating });
+          setEtaInfo({
+            etaMinutes:       msg.etaMinutes,
+            driverDistanceKm: msg.driverDistanceKm,
+            driverLat:        msg.driverLat,
+            driverLng:        msg.driverLng,
+          });
+          break;
+
+        // Tài xế gửi vị trí mỗi 15s → cập nhật marker realtime
+        case 'DRIVER_LOCATION':
+          setEtaInfo(prev => prev ? {
+            ...prev,
+            driverLat: msg.driverLat,
+            driverLng: msg.driverLng,
+          } : prev);
+          break;
+
+        case 'TRIP_CANCELLED':
+        case 'CANCELLED':
+          setStatus('CANCELLED');
+          setEtaInfo(null);
+          setDriverInfo(null);
+          break;
+
+        case 'COMPLETED':
+          setStatus('COMPLETED');
+          setEtaInfo(null);
+          break;
+
+        default:
+          break;
       }
     });
     return () => disconnectWS();
   }, [user.id]);
 
-  // ── Lấy vị trí hiện tại ──
+  // ── Lấy vị trí hiện tại ─────────────────────────────────────────────────
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) { alert('Trình duyệt không hỗ trợ GPS'); return; }
     setGettingLocation(true);
@@ -124,10 +146,10 @@ export default function useCustomerState(user) {
     );
   };
 
-  // ── Tính giá ──
+  // ── Tính giá ────────────────────────────────────────────────────────────
   const calcPrice = () => {
     if (!routeInfo) return 0;
-    const distance = Number(routeInfo.distanceKm);
+    const distance    = Number(routeInfo.distanceKm);
     const baseFare    = vehicleType === 'BIKE' ? 12000 : 25000;
     const pricePerKm  = vehicleType === 'BIKE' ? 4500  : 9000;
     const pricePerMin = vehicleType === 'BIKE' ? 500   : 1200;
@@ -135,7 +157,7 @@ export default function useCustomerState(user) {
     return Math.round(total / 1000) * 1000;
   };
 
-  // ── Đặt chuyến ──
+  // ── Đặt chuyến ──────────────────────────────────────────────────────────
   const handleBook = async () => {
     if (!pickup || !destination || loading) return;
     if (isBooked) { alert('Bạn đang có chuyến chưa hoàn thành!'); return; }
@@ -152,7 +174,7 @@ export default function useCustomerState(user) {
         vehicleType,
         paymentMethod,
         distanceKm:      parseFloat(routeInfo?.distanceKm || 0),
-        durationMinutes: parseInt(routeInfo?.durationMinutes || 0),
+        durationMinutes: parseInt(routeInfo?.durationMinutes  || 0),
         price,
       });
       const payload = res.data.data;
@@ -165,7 +187,7 @@ export default function useCustomerState(user) {
     }
   };
 
-  // ── Reset UI ──
+  // ── Reset UI ────────────────────────────────────────────────────────────
   const resetState = () => {
     setStatus('IDLE');
     setPickup(null);
@@ -180,7 +202,7 @@ export default function useCustomerState(user) {
     setUnreadCount(0);
   };
 
-  // ── Hủy chuyến ──
+  // ── Hủy chuyến ──────────────────────────────────────────────────────────
   const handleCancel = async () => {
     if (tripId) {
       try {

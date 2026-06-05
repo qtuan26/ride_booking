@@ -2,11 +2,14 @@ package com.example.backend.controller;
 
 import com.example.backend.dto.request.ApiResource;
 import com.example.backend.dto.request.TripRequest;
+import com.example.backend.dto.response.TripHistoryResponse;
 import com.example.backend.dto.response.TripResponse;
 import com.example.backend.security.JwtUtils;
 import com.example.backend.service.TripService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("api/trips")
@@ -82,5 +85,12 @@ public class TripController {
         String customerId = jwtUtils.getUserIdFromToken(bearer.substring(7));
         TripResponse response = tripService.cancelTrip(customerId, tripId);
         return ApiResource.ok(response, "SUCCESS");
+    }
+    @GetMapping("/history")
+    public ApiResource<List<TripHistoryResponse>> getDriverHistory(
+            @RequestHeader("Authorization") String bearer) {
+
+        String driverId = jwtUtils.getUserIdFromToken(bearer.substring(7));
+        return ApiResource.ok(tripService.getDriverHistory(driverId), "SUCCESS");
     }
 }

@@ -4,6 +4,7 @@ package com.example.backend.controller;
 import com.example.backend.dto.request.ApiResource;
 import com.example.backend.dto.request.DriverStatusRequest;
 import com.example.backend.dto.request.LocationUpdateRequest;
+import com.example.backend.dto.response.DriverPublicResponse;
 import com.example.backend.dto.response.DriverStatusResponse;
 import com.example.backend.model.Driver;
 import com.example.backend.security.JwtUtils;
@@ -51,6 +52,18 @@ public class DriverController {
             @RequestHeader("Authorization") String bearer) {
         String driverId = jwtUtils.getUserIdFromToken(bearer.substring(7));
         DriverStatusResponse response = driverService.getDriverStatus(driverId);
+        return ApiResource.ok(response, "SUCCESS");
+    }
+    /**
+     * GET /api/drivers/{driverId}/profile
+     * Thông tin công khai của tài xế (dành cho khách hàng xem)
+     * Không cần role DRIVER, chỉ cần đăng nhập
+     */
+    @GetMapping("/{driverId}/profile")
+    public ApiResource<DriverPublicResponse> getDriverProfile(
+            @PathVariable String driverId) {
+
+        DriverPublicResponse response = driverService.getDriverPublicProfile(driverId);
         return ApiResource.ok(response, "SUCCESS");
     }
 }

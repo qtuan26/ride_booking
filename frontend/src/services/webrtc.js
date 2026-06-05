@@ -69,12 +69,18 @@ export const addIceCandidate = async (candidate) => {
   }
 };
 
-export const toggleAudio = (enabled) => {
-  localStream?.getAudioTracks().forEach(t => { t.enabled = enabled; });
+// FIX: isMuted=true nghĩa là đang tắt mic → enabled phải là false
+// Hook gọi toggleAudio(prev) với prev=true khi đang muted
+// → cần enable lại → track.enabled = !isMuted
+export const toggleAudio = (isMuted) => {
+  localStream?.getAudioTracks().forEach(t => { t.enabled = isMuted; });
+  // isMuted=true → đang muted → bật lại → enabled=true ✓
+  // isMuted=false → đang bật → tắt đi → enabled=false ✓
 };
 
-export const toggleVideo = (enabled) => {
-  localStream?.getVideoTracks().forEach(t => { t.enabled = enabled; });
+// Tương tự cho video
+export const toggleVideo = (isVideoOff) => {
+  localStream?.getVideoTracks().forEach(t => { t.enabled = isVideoOff; });
 };
 
 export const cleanup = () => {

@@ -1,4 +1,5 @@
-import CallPanel from "../call/CallPanel";
+import { useState } from 'react';
+import TripHistoryPanel from './TripHistoryPanel';
 
 export default function DriverSidebar({
   isOnline, statusLoading, onToggleOnline,
@@ -14,6 +15,8 @@ export default function DriverSidebar({
     : isOnline
     ? { label: 'Chờ chuyến', dot: 'bg-sky-500 animate-pulse',  text: 'text-sky-700',     bg: 'bg-sky-50',     border: 'border-sky-200',     desc: 'Đang tìm chuyến đi gần bạn' }
     : { label: 'Đang nghỉ',  dot: 'bg-gray-300',               text: 'text-gray-500',    bg: 'bg-stone-50',   border: 'border-stone-200',   desc: 'Bật online để nhận chuyến' };
+
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   return (
     <aside className="w-80 flex-shrink-0 flex flex-col bg-white border-r border-stone-100 overflow-y-auto panel-scroll">
@@ -31,7 +34,22 @@ export default function DriverSidebar({
             <span className="text-sm font-semibold">đ</span>
           </p>
         </div>
+
+        {/* Nút lịch sử */}
+        <button
+          onClick={() => setHistoryOpen(true)}
+          className="col-span-2 flex items-center justify-between bg-stone-50 border border-stone-100
+            hover:border-stone-300 hover:bg-stone-100 active:scale-[0.98] rounded-2xl px-4 py-3 transition">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-xl bg-white border border-stone-200
+              flex items-center justify-center text-sm">🗂️</div>
+            <span className="text-sm font-bold text-gray-700">Lịch sử chuyến</span>
+          </div>
+          <span className="text-xs text-gray-400">Xem →</span>
+        </button>
       </div>
+
+      <TripHistoryPanel isOpen={historyOpen} onClose={() => setHistoryOpen(false)} />
 
       {/* Status badge */}
       <div className="p-4 border-b border-stone-50">
@@ -104,47 +122,51 @@ export default function DriverSidebar({
           </div>
 
           {/* Chat button */}
-          {/* <button
-            onClick={() => { setChatOpen(true); setUnreadCount(0); }}
-            className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-bold rounded-2xl transition text-sm flex items-center justify-center gap-2">
-            <span>💬</span> Chat với hành khách
-            {unreadCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            )}
-          </button> */}
           <button
             onClick={() => { setChatOpen(true); setUnreadCount(0); }}
-            className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95 text-white font-bold rounded-2xl transition text-sm flex items-center justify-center gap-2">
+            className="relative w-full py-3 bg-blue-500 hover:bg-blue-600 active:scale-95
+              text-white font-bold rounded-2xl transition text-sm
+              flex items-center justify-center gap-2 mb-3">
             <span>💬</span> Chat với hành khách
             {unreadCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 bg-red-500 text-white
+                text-xs font-bold rounded-full flex items-center justify-center px-1 shadow-md">
                 {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
           </button>
 
-          {/* Call buttons — thêm mới, chỉ hiện khi MATCHED */}
-          {webrtc && (
-            <CallPanel
-              callState={webrtc.callState}
-              callType={webrtc.callType}
-              callDuration={webrtc.callDuration}
-              isMuted={webrtc.isMuted}
-              isVideoOff={webrtc.isVideoOff}
-              incomingCall={webrtc.incomingCall}
-              localVideoRef={webrtc.localVideoRef}
-              remoteVideoRef={webrtc.remoteVideoRef}
-              targetName="Hành khách"
-              onStartVoice={() => webrtc.startCall('voice')}
-              onStartVideo={() => webrtc.startCall('video')}
-              onAnswer={webrtc.answerCall}
-              onReject={webrtc.rejectCall}
-              onHangup={webrtc.endCall}
-              onToggleMute={webrtc.toggleMute}
-              onToggleCam={webrtc.toggleCam}
-            />
+          {/* Call buttons — chỉ hiện khi idle */}
+          {webrtc?.callState === 'idle' && (
+            <div className="flex gap-2">
+              <button
+                onClick={() => webrtc.startCall('voice')}
+                className="flex-1 py-2.5 bg-green-500 hover:bg-green-600 active:scale-95
+                  text-white font-bold rounded-2xl transition text-sm
+                  flex items-center justify-center gap-1.5">
+                📞 Gọi thoại
+              </button>
+              <button
+                onClick={() => webrtc.startCall('video')}
+                className="flex-1 py-2.5 bg-purple-500 hover:bg-purple-600 active:scale-95
+                  text-white font-bold rounded-2xl transition text-sm
+                  flex items-center justify-center gap-1.5">
+                📹 Video
+              </button>
+            </div>
+          )}
+
+          {/* Badge trạng thái khi đang trong cuộc gọi */}
+          {webrtc?.callState && webrtc.callState !== 'idle' && (
+            <div className="flex items-center justify-center gap-2 py-2.5
+              bg-green-50 border border-green-200 rounded-2xl">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
+              <span className="text-sm font-semibold text-green-700">
+                {webrtc.callState === 'calling'   && '⏳ Đang gọi...'}
+                {webrtc.callState === 'receiving' && '📞 Có cuộc gọi đến'}
+                {webrtc.callState === 'connected' && `🟢 ${webrtc.callDuration}`}
+              </span>
+            </div>
           )}
         </div>
       )}
